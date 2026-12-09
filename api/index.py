@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from http import HTTPStatus
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 ROOT = str(Path(__file__).resolve().parent.parent)
 if ROOT not in sys.path:
@@ -20,6 +20,7 @@ WORKER_ROUTES = re.compile(
     r"/(?:theme-live\.js|api/(?:themes|theme-categories|flyer-themes|soundtracks|video|products|voices)(?:/.*)?)"
 )
 MAX_PROXY_BODY = 4_500_000
+ROUTE_PARAM = "__make_videos_path"
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -48,10 +49,22 @@ class handler(AppHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return False
+        self.restore_routed_path()
         if WORKER_ROUTES.fullmatch(urlsplit(self.path).path):
             self.proxy_worker()
             return False
         return True
+
+    def restore_routed_path(self):
+        url = urlsplit(self.path)
+        query = parse_qsl(url.query, keep_blank_values=True)
+        captured = [value for key, value in query if key == ROUTE_PARAM]
+        path = url.path
+        if path in ("/api/index", "/api/index.py"):
+            path = quote("/" + (captured[-1] if captured else "").lstrip("/"), safe="/")
+        if captured or path != url.path:
+            remaining = urlencode([(key, value) for key, value in query if key != ROUTE_PARAM])
+            self.path = path + ("?" + remaining if remaining else "")
 
     def end_headers(self):
         self.send_header("Cache-Control", "private, no-store")

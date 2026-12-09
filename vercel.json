@@ -8,8 +8,12 @@
   },
   "rewrites": [
     {
-      "source": "/(.*)",
-      "destination": "/api/index"
+      "source": "/",
+      "destination": "/api/index?__make_videos_path="
+    },
+    {
+      "source": "/:path*",
+      "destination": "/api/index?__make_videos_path=:path*"
     }
   ]
 }
