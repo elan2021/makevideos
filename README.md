@@ -19,10 +19,11 @@ Configure as variáveis no ambiente de Preview do projeto antes do primeiro depl
 | `MASTERAUDIO_PREVIEW_PASSWORD` | Senha de acesso à tela de login do Make Videos. Use uma senha longa e exclusiva. |
 | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | Acesso ao banco da prévia. Use um banco separado para testes. |
 | `GROQ_API_KEY` | Geração de roteiros com IA no Studio e no Gerador de Spots. |
+| `MASTERAUDIO_OTP_URL`, `MASTERAUDIO_OTP_TOKEN` | URL HTTPS do serviço Go no Railway e valor de `OTP_API_TOKEN`. Ativam o login por WhatsApp com números cadastrados. |
 | `QWEN_STUDIO_URL`, `QWEN_STUDIO_TOKEN` | URL HTTPS do serviço de voz e seu token Bearer. Para Modal Proxy Auth, o token tem o formato `id.segredo`. |
 | `MASTERAUDIO_WORKER_URL`, `MASTERAUDIO_WORKER_TOKEN` | URL HTTPS e token Bearer do serviço de mídia. Configure quando esse serviço estiver publicado. |
 
-A tela de login da Vercel usa uma sessão de oito horas para proteger as páginas internas e as APIs. O OTP de teste é usado na instalação local. Para oferecer contas separadas aos clientes, configure um provedor de identidade e autorização das rotas administrativas.
+A tela de login da Vercel usa uma sessão de oito horas para proteger as páginas internas e as APIs. Com o serviço OTP configurado, o login usa o WhatsApp cadastrado, com validade de cinco minutos e verificação de uso único no Turso. A senha de prévia continua sendo usada como segredo de assinatura. Sem as variáveis do serviço OTP, a versão online oferece o formulário de senha da prévia. O OTP de teste é usado na instalação local.
 
 ## Serviços remotos
 

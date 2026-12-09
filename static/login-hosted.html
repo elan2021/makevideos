@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Entrar | Make Videos</title>
   <link rel="stylesheet" href="/styles.css?v=make-videos" />
-  <script src="/login-hosted.js" defer></script>
+  <script src="/login-hosted.js?v=otp" defer></script>
 </head>
 <body>
   <main class="split-layout">
@@ -19,13 +19,26 @@
         <header class="form-header">
           <h1 id="hostedLoginTitle">Entrar no Make Videos</h1>
         </header>
-        <form id="hostedLogin" method="post" action="/api/auth/sign-in">
+        <p id="hostedFeedback" class="feedback error" role="status" hidden></p>
+        <form id="hostedLogin" method="post" action="/api/auth/sign-in" hidden>
           <div class="field-group">
             <label for="hostedPassword">Senha de acesso</label>
             <input id="hostedPassword" name="password" type="password" autocomplete="current-password" maxlength="256" required />
           </div>
-          <p id="hostedFeedback" class="feedback error" role="status" hidden></p>
           <button type="submit" class="submit-btn">Entrar</button>
+        </form>
+        <form id="hostedOtp" method="post" action="/api/auth/request-otp" hidden>
+          <div class="field-group" id="hostedPhoneField">
+            <label for="hostedPhone">WhatsApp cadastrado</label>
+            <input id="hostedPhone" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 99999-9999" maxlength="24" required />
+          </div>
+          <div class="field-group" id="hostedCodeField" hidden>
+            <label for="hostedCode">Código recebido no WhatsApp</label>
+            <input id="hostedCode" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" disabled required />
+            <p>Se o número estiver cadastrado, o código chega pelo WhatsApp e vale por cinco minutos.</p>
+          </div>
+          <button type="submit" id="hostedOtpSubmit" class="submit-btn">Enviar código</button>
+          <button type="button" id="hostedOtpBack" class="secondary-btn" hidden>Trocar número ou pedir outro código</button>
         </form>
       </div>
     </section>

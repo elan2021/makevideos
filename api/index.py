@@ -16,6 +16,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from server import AppHandler
+import login_otp
 
 
 WORKER_ROUTES = re.compile(
@@ -46,13 +47,23 @@ class handler(AppHandler):
         self.restore_routed_path()
         route = urlsplit(self.path).path
         password = os.environ.get("MASTERAUDIO_PREVIEW_PASSWORD", "")
+        otp_config = login_otp.delivery_config()
         if self.command in {"GET", "HEAD"} and route in LOGIN_ASSETS:
             return True
         if self.command in {"GET", "HEAD"} and route in {"/", "/login", "/login.html"}:
             self.path = "/login-hosted.html"
             return True
+        if self.command == "GET" and route == "/api/auth/method":
+            self._send_json(HTTPStatus.OK, {"method": "whatsapp" if otp_config else "password"})
+            return False
+        if self.command == "POST" and route in {"/api/auth/request-otp", "/api/auth/verify-otp"}:
+            self.handle_login_otp(route, password, otp_config)
+            return False
         if self.command == "POST" and route == "/api/auth/sign-in":
-            self.sign_in(password)
+            if otp_config:
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Entre usando o código do WhatsApp."})
+            else:
+                self.sign_in(password)
             return False
         if self.command == "GET" and route == "/logout":
             self.send_response(HTTPStatus.SEE_OTHER)
@@ -61,7 +72,8 @@ class handler(AppHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return False
-        if not self.has_session(password):
+        identity = self.session_identity(password)
+        if not identity:
             if self.command in {"GET", "HEAD"} and not route.startswith(("/api/", "/spots/")):
                 self.send_response(HTTPStatus.SEE_OTHER)
                 self.send_header("Location", "/login")
@@ -71,10 +83,15 @@ class handler(AppHandler):
                 self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "Entre no Make Videos para continuar."})
             return False
         if self.command == "GET" and route == "/api/auth/session":
-            self._send_json(HTTPStatus.OK, {"user": HOSTED_USER})
-            return False
-        if route in {"/api/auth/request-otp", "/api/auth/verify-otp"}:
-            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Use a tela de login do Make Videos."})
+            try:
+                user = HOSTED_USER if identity == "preview" else login_otp.account_for_session(int(identity))
+            except (OSError, RuntimeError):
+                self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Não foi possível consultar a conta."})
+                return False
+            if user:
+                self._send_json(HTTPStatus.OK, {"user": user})
+            else:
+                self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "Conta indisponível."})
             return False
         if WORKER_ROUTES.fullmatch(route):
             self.proxy_worker()
@@ -89,17 +106,21 @@ class handler(AppHandler):
     def session_signature(password, value):
         return hmac.new(password.encode(), value.encode(), "sha256").hexdigest()
 
-    def has_session(self, password):
+    def session_identity(self, password):
         if not password:
-            return False
+            return None
         try:
             cookie = SimpleCookie(self.headers.get("Cookie", "")).get(SESSION_NAME)
             token, separator, signature = (cookie.value if cookie else "").rpartition(".")
-            expires, _, nonce = token.partition(".")
-            return bool(separator and nonce and int(expires) > time.time()
-                        and hmac.compare_digest(signature.encode(), self.session_signature(password, token).encode()))
+            fields = token.split(".")
+            if not separator or len(fields) not in (2, 3) or not fields[-1] or int(fields[0]) <= time.time():
+                return None
+            if not hmac.compare_digest(signature.encode(), self.session_signature(password, token).encode()):
+                return None
+            identity = fields[1] if len(fields) == 3 else "preview"
+            return identity if identity == "preview" or identity.isdecimal() else None
         except (CookieError, ValueError):
-            return False
+            return None
 
     def sign_in(self, password):
         if not password:
@@ -112,11 +133,46 @@ class handler(AppHandler):
         if not isinstance(supplied, str) or not hmac.compare_digest(supplied.encode(), password.encode()):
             self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "Senha incorreta."})
             return
-        token = f"{int(time.time()) + SESSION_LIFETIME}.{secrets.token_hex(16)}"
+        self.set_session(password, "preview")
+
+    def set_session(self, password, identity):
+        token = f"{int(time.time()) + SESSION_LIFETIME}.{identity}.{secrets.token_hex(16)}"
         cookie = self.session_header(token + "." + self.session_signature(password, token), SESSION_LIFETIME)
         self.send_response(HTTPStatus.NO_CONTENT)
         self.send_header("Set-Cookie", cookie)
         self.end_headers()
+
+    def handle_login_otp(self, route, password, config):
+        if not password or not config:
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "O login por WhatsApp ainda não foi ativado."})
+            return
+        data = self._read_json_body(max_bytes=2048)
+        if data is None:
+            return
+        phone = login_otp.normalize_phone(data.get("whatsapp"))
+        if not phone:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Informe um WhatsApp com DDD."})
+            return
+        try:
+            if route == "/api/auth/request-otp":
+                account_id = login_otp.account_for_phone(phone)
+                if account_id is not None:
+                    code = login_otp.reserve_code(password, phone, account_id)
+                    if code:
+                        login_otp.deliver(config, phone, code)
+                self._send_json(HTTPStatus.ACCEPTED, {"ok": True})
+                return
+            code = data.get("code")
+            if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Informe o código de seis dígitos."})
+                return
+            account_id = login_otp.verify_code(password, phone, code)
+            if account_id:
+                self.set_session(password, account_id)
+                return
+            self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "Código inválido ou expirado. Confira ou solicite outro."})
+        except (OSError, RuntimeError, ValueError):
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Não foi possível concluir o login pelo WhatsApp. Tente novamente em instantes."})
 
     def restore_routed_path(self):
         url = urlsplit(self.path)
