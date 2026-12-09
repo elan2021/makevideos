@@ -25,11 +25,12 @@ import theme_packages
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
-VOICES_DIR = BASE_DIR / "voices"
-UPLOADS_DIR = BASE_DIR / "uploads"
-THEMES_DIR = BASE_DIR / "theme_uploads"
-FLYER_THEMES_DIR = BASE_DIR / "flyer_theme_uploads"
-SOUNDTRACKS_DIR = BASE_DIR / "soundtrack_uploads"
+DATA_DIR = Path(os.environ.get("MASTERAUDIO_DATA_DIR", str(BASE_DIR)))
+VOICES_DIR = DATA_DIR / "voices"
+UPLOADS_DIR = DATA_DIR / "uploads"
+THEMES_DIR = DATA_DIR / "theme_uploads"
+FLYER_THEMES_DIR = DATA_DIR / "flyer_theme_uploads"
+SOUNDTRACKS_DIR = DATA_DIR / "soundtrack_uploads"
 TEST_OTP_CODE = os.environ.get("TEST_OTP_CODE", "123456")
 DEFAULT_MODAL_API_URL = "https://elanbarbosa2017--chatterbox-ptbr-chatterbox-api.us-east.modal.run/synthesize"
 
@@ -124,10 +125,16 @@ def _sync_offer_narration(spec: dict[str, Any], audio: Path, text: str, duration
     with tempfile.TemporaryDirectory(prefix="reelforge-alignment-") as temporary:
         script = Path(temporary) / "narration.txt"
         script.write_text(text, encoding="utf-8")
+        whisper_cache = os.environ.get("REELFORGE_WHISPER_CACHE")
+        if whisper_cache:
+            align_command = [sys.executable, str(REELFORGE_ROOT / "scripts" / "qwen_voice.py"),
+                             str(audio), str(script), str(alignment), whisper_cache, "tiny", str(duration)]
+        else:
+            align_command = [sys.executable, str(REELFORGE_ROOT / "scripts" / "voice.py"), "--provider", "qwen3",
+                             "--align-wav", str(audio), "--text-file", str(script), "--out", str(alignment)]
         try:
             result = subprocess.run(
-                [sys.executable, str(REELFORGE_ROOT / "scripts" / "voice.py"), "--provider", "qwen3",
-                 "--align-wav", str(audio), "--text-file", str(script), "--out", str(alignment)],
+                align_command,
                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=320,
                 env={**os.environ, "PYTHONIOENCODING": "utf-8"},
             )
@@ -933,13 +940,17 @@ class AppHandler(SimpleHTTPRequestHandler):
         return template + suffix
 
     @staticmethod
-    def _run_reelforge_job(job_id: str, spec: dict[str, Any], template: str, video_format: str) -> None:
+    def _update_video_job(job_id: str, **fields: Any) -> None:
+        with VIDEO_JOBS_LOCK:
+            VIDEO_JOBS[job_id] = {**VIDEO_JOBS.get(job_id, {}), **fields}
+
+    @staticmethod
+    def _run_reelforge_job(job_id: str, spec: dict[str, Any], template: str, video_format: str, commit_output=None) -> None:
         slug = f"masteraudio-{job_id}"
         public_dir = REELFORGE_REMOTION_DIR / "public" / slug
         output_path = VIDEO_OUTPUT_DIR / f"{slug}.mp4"
         try:
-            with VIDEO_JOBS_LOCK:
-                VIDEO_JOBS[job_id].update(status="running", message="Preparando o ReelForge...")
+            AppHandler._update_video_job(job_id, status="running", message="Preparando o ReelForge...")
             if not REELFORGE_REMOTION_DIR.is_dir():
                 raise RuntimeError(f"ReelForge não encontrado em: {REELFORGE_ROOT}")
             public_dir.mkdir(parents=True, exist_ok=True)
@@ -988,8 +999,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                         narration_duration = 0.0
                 spec["narrationDurationSeconds"] = narration_duration
                 if narration_duration > 0 and render_template in OFFER_TEMPLATES:
-                    with VIDEO_JOBS_LOCK:
-                        VIDEO_JOBS[job_id]["message"] = "Sincronizando as ofertas com a narração..."
+                    AppHandler._update_video_job(job_id, message="Sincronizando as ofertas com a narração...")
                     sync_mode = _sync_offer_narration(spec, narration_path, narration_text, narration_duration, render_template)
                 for index, offer in enumerate(spec.get("offers", [])):
                     image_data = str(offer.pop("imageData", ""))
@@ -1010,8 +1020,10 @@ class AppHandler(SimpleHTTPRequestHandler):
                 "--props", json.dumps({"slug": slug, "format": video_format}, ensure_ascii=False),
                 "--concurrency", "2",
             ]
-            with VIDEO_JOBS_LOCK:
-                VIDEO_JOBS[job_id]["message"] = "Renderizando o vídeo no ReelForge..."
+            browser = os.environ.get("REMOTION_BROWSER_EXECUTABLE")
+            if browser:
+                cmd.extend(["--browser-executable", browser])
+            AppHandler._update_video_job(job_id, message="Renderizando o vídeo no ReelForge...")
             render_env = os.environ.copy()
             render_env["TEMP"] = str(RENDER_TEMP_DIR)
             render_env["TMP"] = str(RENDER_TEMP_DIR)
@@ -1022,11 +1034,14 @@ class AppHandler(SimpleHTTPRequestHandler):
                 raise RuntimeError(detail)
             if not output_path.is_file():
                 raise RuntimeError("O ReelForge terminou sem gerar o arquivo MP4.")
-            with VIDEO_JOBS_LOCK:
-                VIDEO_JOBS[job_id].update(status="done", message="Vídeo gerado com sucesso.", output=str(output_path), syncMode=sync_mode)
+            if commit_output:
+                commit_output()
+            AppHandler._update_video_job(job_id, status="done", message="Vídeo gerado com sucesso.", output=str(output_path), syncMode=sync_mode)
         except Exception as exc:
-            with VIDEO_JOBS_LOCK:
-                VIDEO_JOBS[job_id].update(status="error", message=str(exc))
+            AppHandler._update_video_job(job_id, status="error", message=str(exc))
+        finally:
+            if os.environ.get("MASTERAUDIO_DATA_DIR"):
+                shutil.rmtree(public_dir, ignore_errors=True)
 
     def _send_theme_catalog(self, change=None, status=HTTPStatus.OK) -> None:
         try:
@@ -1319,10 +1334,18 @@ class AppHandler(SimpleHTTPRequestHandler):
                 return
 
         job_id = uuid.uuid4().hex
-        with VIDEO_JOBS_LOCK:
-            VIDEO_JOBS[job_id] = {"status": "queued", "message": "Vídeo na fila do ReelForge."}
-        threading.Thread(target=self._run_reelforge_job, args=(job_id, spec, template, video_format), daemon=True).start()
+        self._update_video_job(job_id, status="queued", message="Vídeo na fila do ReelForge.")
+        try:
+            self._launch_video_job(job_id, spec, template, video_format)
+        except Exception as exc:
+            print(f"[ReelForge] Falha ao enfileirar: {type(exc).__name__}")
+            self._update_video_job(job_id, status="error", message="Não foi possível enfileirar o vídeo.")
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"ok": False, "error": "Não foi possível enfileirar o vídeo."})
+            return
         self._send_json(HTTPStatus.ACCEPTED, {"ok": True, "jobId": job_id, "statusUrl": f"/api/video/status/{job_id}"})
+
+    def _launch_video_job(self, job_id, spec, template, video_format):
+        threading.Thread(target=self._run_reelforge_job, args=(job_id, spec, template, video_format), daemon=True).start()
 
     def _handle_video_image(self) -> None:
         data = self._read_json_body(max_bytes=16 * 1024 * 1024)
@@ -1330,6 +1353,9 @@ class AppHandler(SimpleHTTPRequestHandler):
             return
         image_data = str(data.get("imageData", ""))
         image_url = str(data.get("imageUrl", "")).strip()
+        if image_url and os.environ.get("MASTERAUDIO_DATA_DIR"):
+            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Envie os dados da imagem para fazer o recorte."})
+            return
         if image_url:
             if not image_url.startswith(("https://", "http://")):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "URL de imagem inválida."})
@@ -1411,13 +1437,13 @@ class AppHandler(SimpleHTTPRequestHandler):
         if output is None or not output.is_file() or output.parent.resolve() != VIDEO_OUTPUT_DIR.resolve():
             self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Vídeo ainda não está disponível."})
             return
-        body = output.read_bytes()
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "video/mp4")
         self.send_header("Content-Disposition", f'attachment; filename="{output.name}"')
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(output.stat().st_size))
         self.end_headers()
-        self.wfile.write(body)
+        with output.open("rb") as video:
+            shutil.copyfileobj(video, self.wfile)
 
     def _handle_generate_script(self) -> None:
         if self.headers.get_content_type() != "application/json":

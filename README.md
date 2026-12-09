@@ -33,4 +33,15 @@ A tela de login da Vercel usa uma sessão de oito horas para proteger as página
 
 Os temas instalados, as trilhas enviadas, as vozes locais, os vídeos, os logs e o `.env` ficam fora do Git. Os arquivos de exemplo usados para ensinar a importação ficam em `static/`.
 
+### Deploy no Modal
+
+O app `makevideos-media` hospeda o catálogo em CPU e enfileira a renderização em uma função ReelForge separada. O app `makevideos-voice` usa CPU para listar vozes e consultar jobs e uma GPU L4 para sintetizar áudio. Os dois apps podem escalar para zero.
+
+1. Autentique a CLI do Modal e crie o Secret `makevideos-media` com `MASTERAUDIO_WORKER_TOKEN` e o Secret `makevideos-voice` com `QWEN_STUDIO_TOKEN`. Use tokens independentes com pelo menos 32 caracteres.
+2. Defina `REELFORGE_DEPLOY_SOURCE` e `QWEN_DEPLOY_SOURCE` se os códigos estiverem fora de `D:/reelforge` e `D:/Qwen3-TTS/app`. Execute `python -m modal deploy modal_media.py` e `python -m modal deploy modal_voice.py`.
+3. Importe `theme_uploads` (incluindo `catalog.json`), `flyer_theme_uploads` e `soundtrack_uploads` nos diretórios correspondentes do volume `makevideos-media`. As pastas das vozes vão na raiz de `makevideos-voice-references`, com `meta.json`, `anchor.json` e `reference.wav` em cada pasta.
+4. Configure na Vercel `MASTERAUDIO_WORKER_URL` e `QWEN_STUDIO_URL` com as URLs exibidas pelo deploy e os respectivos tokens. Faça um novo deploy.
+
+Cada serviço oferece `GET /health` com token Bearer. Use `GET /api/themes` e `GET /api/voices` para conferir os catálogos após a importação. O download dos MP4s usa um link assinado de 15 minutos emitido pelo serviço de mídia. O limite de 4,5 MB da Vercel ainda se aplica aos uploads feitos pelo Studio.
+
 Referências: [Configuração de projetos Vercel](https://vercel.com/docs/project-configuration) · [Variáveis de ambiente](https://vercel.com/docs/environment-variables) · [Uploads grandes](https://vercel.com/docs/errors/function_payload_too_large) · [Autenticação do Modal](https://modal.com/docs/guide/webhook-proxy-auth)

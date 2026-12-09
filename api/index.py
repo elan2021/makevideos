@@ -224,8 +224,11 @@ class handler(AppHandler):
                     return
                 self.send_response(response.code)
                 for name in ("Content-Type", "Content-Disposition", "Content-Range", "Accept-Ranges", "ETag", "Last-Modified", "Location"):
-                    if response.headers.get(name):
-                        self.send_header(name, response.headers[name])
+                    value = response.headers.get(name)
+                    if name == "Location" and value and re.fullmatch(r"/download/[a-f0-9]{32}/\d{1,12}/[a-f0-9]{64}", value):
+                        value = url + value
+                    if value:
+                        self.send_header(name, value)
                 self.send_header("Content-Length", response.headers.get("Content-Length", "0") if self.command == "HEAD" else str(len(body)))
                 self.end_headers()
                 if self.command != "HEAD":
