@@ -397,7 +397,7 @@ function startThemeAdmin() {
 
   document.getElementById("themeAdminLogout").addEventListener("click", () => {
     sessionStorage.removeItem("masteraudio_user");
-    window.location.replace("/login");
+    window.location.replace("/logout");
   });
   startSoundtrackAdmin();
   startFlyerAdmin();

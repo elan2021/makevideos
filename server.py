@@ -450,6 +450,12 @@ class AppHandler(SimpleHTTPRequestHandler):
     def do_GET(self) -> None:
         request_url = urlsplit(self.path)
         route = request_url.path
+        if route == "/logout":
+            self.send_response(HTTPStatus.SEE_OTHER)
+            self.send_header("Location", "/login")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if route == "/api/flyer-themes":
             self._send_json(HTTPStatus.OK, flyer_packages.list_models(FLYER_THEMES_DIR))
             return

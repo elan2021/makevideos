@@ -16,13 +16,13 @@ Configure as variáveis no ambiente de Preview do projeto antes do primeiro depl
 
 | Variável | Para que serve |
 | --- | --- |
-| `MASTERAUDIO_PREVIEW_PASSWORD` | Senha da prévia privada. Use uma senha longa e exclusiva. O usuário do navegador é `masteraudio`. |
+| `MASTERAUDIO_PREVIEW_PASSWORD` | Senha de acesso à tela de login do Make Videos. Use uma senha longa e exclusiva. |
 | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | Acesso ao banco da prévia. Use um banco separado para testes. |
 | `GROQ_API_KEY` | Geração de roteiros com IA no Studio e no Gerador de Spots. |
 | `QWEN_STUDIO_URL`, `QWEN_STUDIO_TOKEN` | URL HTTPS do serviço de voz e seu token Bearer. Para Modal Proxy Auth, o token tem o formato `id.segredo`. |
 | `MASTERAUDIO_WORKER_URL`, `MASTERAUDIO_WORKER_TOKEN` | URL HTTPS e token Bearer do serviço de mídia. Configure quando esse serviço estiver publicado. |
 
-A senha da prévia protege as páginas e APIs do deploy. O OTP do Make Videos continua sendo de teste. Para abrir a aplicação a clientes, implemente autenticação por sessão e autorização das rotas administrativas.
+A tela de login da Vercel usa uma sessão de oito horas para proteger as páginas internas e as APIs. O OTP de teste é usado na instalação local. Para oferecer contas separadas aos clientes, configure um provedor de identidade e autorização das rotas administrativas.
 
 ## Serviços remotos
 

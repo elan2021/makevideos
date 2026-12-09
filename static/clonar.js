@@ -118,7 +118,7 @@ async function loadVoices() {
 
 studioLogoutBtn.addEventListener("click", () => {
   sessionStorage.removeItem("masteraudio_user");
-  window.location.replace("/login");
+  window.location.replace("/logout");
 });
 
 cloneForm.addEventListener("submit", async (event) => {
