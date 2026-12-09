@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="video-studio-page">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Encarte A4 | Master Audio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..900&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/studio-workspace.css" />
+  <link rel="stylesheet" href="/encarte.css" />
+  <script src="/product-list.js" defer></script>
+  <script src="/encarte-e2.js?v=2" defer></script>
+  <script src="/encarte-modelo.js" defer></script>
+  <script src="/encarte.js?v=3" defer></script>
+</head>
+<body class="studio-body video-studio flyer-body">
+  <header class="workspace-top">
+    <div class="workspace-top-inner">
+      <a href="/studio" class="workspace-brand" aria-label="Master Audio"><img src="/logo.png" alt="Master Audio" /></a>
+      <nav class="workspace-account" aria-label="Ferramentas">
+        <a class="workspace-link" href="/admin/temas#encartes">Importar modelo</a>
+        <a class="workspace-link" href="/studio">Estúdio de vídeo</a>
+      </nav>
+    </div>
+  </header>
+  <main class="workspace flyer-workspace" id="flyerWorkspace" hidden>
+    <header class="flyer-intro">
+      <div><h1>Encarte de ofertas</h1><p>Monte seu panfleto em A4. Edite as ofertas e confira a arte antes de imprimir.</p></div>
+      <a class="inline-btn flyer-jump" href="#flyer-preview">Ir para a prévia</a>
+    </header>
+    <div class="flyer-grid">
+      <div class="flyer-tools">
+        <section class="editor-section flyer-section" aria-labelledby="flyerIdentity">
+          <header class="flyer-section-heading"><h2 id="flyerIdentity">Identidade do encarte</h2></header>
+          <label class="flyer-model-field">Modelo do encarte
+            <select id="flyerModel">
+              <option value="super-ofertas">Super Ofertas — vermelho e amarelo</option>
+              <option value="mais-barato">Aqui é Mais Barato — azul e amarelo</option>
+            </select>
+          </label>
+          <div class="flyer-two">
+            <label>Nome da loja<input id="flyerBrand" maxlength="45" /></label>
+            <label>Validade ou aviso<input id="flyerValidity" maxlength="120" /></label>
+          </div>
+          <div class="flyer-actions">
+            <label id="flyerSealControl" class="inline-btn product-image-upload">Trocar selo<input type="file" id="flyerSeal" accept="image/png,image/jpeg,image/webp" aria-label="Trocar selo principal" /></label>
+            <button type="button" class="inline-btn" id="flyerResetSeal" hidden>Usar selo original</button>
+          </div>
+        </section>
+        <section class="editor-section flyer-section" aria-labelledby="flyerOffers">
+          <header class="flyer-section-heading"><h2 id="flyerOffers">Produtos</h2><span id="flyerProductCount"></span></header>
+          <details class="flyer-import" open>
+            <summary>Importar lista</summary>
+            <label for="flyerList">Cole a lista ou carregue um arquivo .txt ou .csv</label>
+            <textarea id="flyerList" rows="3" placeholder="Arroz Tio João — R$ 24,90 — 5 kg"></textarea>
+            <label for="flyerImportMode">Ao importar</label>
+            <select id="flyerImportMode"><option value="append">Adicionar à lista</option><option value="replace">Substituir lista</option></select>
+            <div class="flyer-actions">
+              <label class="inline-btn product-image-upload">Escolher arquivo<input id="flyerFile" type="file" accept=".txt,.csv,text/plain,text/csv" aria-label="Carregar lista de produtos" /></label>
+              <button type="button" class="inline-btn flyer-accent" id="flyerImport">Importar lista</button>
+            </div>
+          </details>
+          <div class="flyer-actions">
+            <button type="button" class="inline-btn" id="flyerAdd">Adicionar produto</button>
+            <button type="button" class="inline-btn" id="flyerExample">Carregar exemplo</button>
+          </div>
+          <ol class="flyer-list" id="flyerProducts" aria-label="Produtos no encarte"></ol>
+          <div id="flyerEmpty" class="flyer-empty">Importe uma lista ou adicione um produto.</div>
+          <section class="flyer-product-editor" id="flyerProductEditor" aria-label="Editar produto selecionado" hidden>
+            <label>Nome do produto<input id="flyerProductName" maxlength="80" /></label>
+            <div class="flyer-two">
+              <label>Preço (R$)<input id="flyerProductPrice" inputmode="decimal" maxlength="18" /></label>
+              <label>Peso ou quantidade<input id="flyerProductSize" maxlength="26" placeholder="Ex. 500 g" /></label>
+            </div>
+            <label>Unidade do preço<input id="flyerProductUnit" maxlength="8" placeholder="kg ou un." /></label>
+            <div class="flyer-actions">
+              <button id="flyerSearch" type="button" class="inline-btn flyer-accent">Buscar foto</button>
+              <label class="inline-btn product-image-upload">Enviar foto<input id="flyerPhoto" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Enviar foto do produto" /></label>
+              <button id="flyerRemovePhoto" type="button" class="inline-btn">Remover foto</button>
+            </div>
+            <div class="flyer-actions" aria-label="Organizar produto">
+              <button id="flyerMoveUp" type="button" class="inline-btn">Subir na lista</button>
+              <button id="flyerMoveDown" type="button" class="inline-btn">Descer na lista</button>
+              <button id="flyerRemove" type="button" class="inline-btn">Remover produto</button>
+            </div>
+          </section>
+          <p class="flyer-feedback" id="flyerFeedback" role="status" hidden></p>
+        </section>
+      </div>
+      <aside class="flyer-monitor" id="flyer-preview" aria-labelledby="flyerPreviewHeading">
+        <header><h2 id="flyerPreviewHeading">Prévia do encarte</h2><span>A4 · 210 × 297 mm</span></header>
+        <div class="flyer-stage"><canvas id="flyerCanvas" aria-label="Prévia visual do encarte de ofertas"></canvas></div>
+        <div class="flyer-monitor-controls">
+          <nav class="flyer-pagination" aria-label="Folhas do encarte">
+            <button type="button" id="flyerPrevious" class="inline-btn" aria-label="Folha anterior">‹</button>
+            <span id="flyerPageNumber" aria-live="polite"></span>
+            <button type="button" id="flyerNext" class="inline-btn" aria-label="Próxima folha">›</button>
+          </nav>
+          <button type="button" class="submit-btn" id="flyerPrint">Imprimir / salvar PDF</button>
+          <p id="flyerExportFeedback" role="status" hidden></p>
+        </div>
+      </aside>
+    </div>
+  </main>
+  <dialog id="flyerPhotoDialog" class="flyer-dialog" aria-labelledby="flyerPhotoHeading">
+    <div class="flyer-dialog-head">
+      <div><h2 id="flyerPhotoHeading">Buscar foto do produto</h2><p id="flyerPhotoStatus" role="status"></p></div>
+      <form method="dialog"><button class="inline-btn" aria-label="Fechar busca">Fechar</button></form>
+    </div>
+    <div id="flyerPhotoResults" class="flyer-photo-results"></div>
+  </dialog>
+  <div id="flyerPrintSheets" aria-hidden="true"></div>
+</body>
+</html>

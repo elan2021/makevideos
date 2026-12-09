@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="video-studio-page">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#171e29" />
+  <title>Ajustes de temas | Master Audio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/studio-workspace.css" />
+  <link rel="stylesheet" href="/ajustes-admin.css" />
+</head>
+<body class="studio-body video-studio">
+  <a class="skip-to-editor" href="#selecao">Ir para os temas</a>
+  <header class="workspace-top">
+    <div class="workspace-top-inner">
+      <a href="/admin/temas" class="workspace-brand" aria-label="Master Audio, administração de temas"><img src="/logo.png" alt="Master Audio" /></a>
+      <nav class="workspace-account" aria-label="Administração">
+        <a href="/admin/temas" class="workspace-link">Voltar aos temas</a>
+      </nav>
+    </div>
+  </header>
+  <main class="workspace theme-adjustments">
+    <header class="workspace-intro">
+      <div><h1>Ajustes de temas</h1><p>Confira a arte com um produto de teste e ajuste a composição dos próximos vídeos.</p></div>
+      <a class="inline-btn mobile-monitor-link" href="#preview">Ir para a prévia</a>
+    </header>
+
+    <section id="selecao" class="editor adjustment-library" aria-labelledby="selectThemeHeading">
+      <header class="section-heading">
+        <div><h2 id="selectThemeHeading">Escolha o tema</h2><p id="adjustThemeCount" role="status">Carregando temas…</p></div>
+        <div class="field-group theme-filter-field" id="adjustFilterField" hidden>
+          <label for="adjustFilter">Categoria</label><select id="adjustFilter"></select>
+        </div>
+      </header>
+      <div id="adjustGallery" class="theme-gallery" role="radiogroup" aria-label="Temas disponíveis"></div>
+      <div id="adjustGalleryControls" class="gallery-arrows adjust-arrows" hidden>
+        <button type="button" id="adjustPrevious" class="gallery-arrow" aria-label="Ver temas anteriores">‹</button>
+        <button type="button" id="adjustNext" class="gallery-arrow" aria-label="Ver próximos temas">›</button>
+      </div>
+      <p id="adjustLibraryError" class="feedback error" role="status" hidden></p>
+    </section>
+
+    <div class="workspace-grid">
+      <div class="editor" id="adjustEditor" hidden>
+        <section class="editor-section" aria-labelledby="testHeading">
+          <header class="section-heading"><div><h2 id="testHeading">Produto de teste</h2><p>Estes dados aparecem somente na prévia.</p></div></header>
+          <form id="testProduct">
+            <div class="studio-grid">
+              <div class="field-group test-name"><label for="testName">Nome do produto</label><input id="testName" maxlength="80" value="Carne bovina" required /></div>
+              <div class="field-group"><label for="testPrice">Preço (R$)</label><input id="testPrice" inputmode="decimal" value="29,90" required /></div>
+              <div class="field-group"><label for="testUnit">Unidade do preço</label><input id="testUnit" maxlength="12" value="kg" /></div>
+              <div class="field-group"><label for="testSize">Peso ou descrição</label><input id="testSize" maxlength="40" value="Corte bovino" /></div>
+              <div class="field-group"><label for="testStore">Nome do negócio</label><input id="testStore" maxlength="60" value="Minha loja" /></div>
+              <div class="field-group test-name">
+                <label for="testPhoto">Foto do produto</label>
+                <div class="file-picker">
+                  <input id="testPhoto" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="testPhotoHint" />
+                  <span class="file-picker-button" aria-hidden="true">Escolher foto</span>
+                  <span id="testPhotoName" class="file-picker-name" aria-hidden="true">Nenhum arquivo</span>
+                </div>
+                <small class="field-hint" id="testPhotoHint">PNG, JPG ou WebP de até 6 MB. Fotos com fundo transparente mostram melhor o enquadramento.</small>
+                <label class="sample-photo"><input id="useSamplePhoto" type="checkbox" checked /> Usar a foto de exemplo quando nenhum arquivo estiver selecionado</label>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <section class="editor-section" aria-labelledby="editHeading">
+          <header class="section-heading"><div><h2 id="editHeading">Ajustes do tema</h2><p id="selectedThemeName"></p></div></header>
+          <form id="themeSettings">
+            <div class="studio-grid">
+              <div class="field-group"><label for="editThemeName">Nome do tema</label><input id="editThemeName" minlength="2" maxlength="60" required /></div>
+              <div class="field-group"><label for="editAnimation">Animação</label><select id="editAnimation"></select></div>
+            </div>
+            <label class="adjust-effects"><input id="editEffects" type="checkbox" /> Efeitos sonoros no vídeo</label>
+            <div class="adjust-layer">
+              <div class="field-group">
+                <label for="editLayer">Camada para ajustar</label><select id="editLayer"></select>
+                <small class="field-hint">Posições e tamanhos na grade de 941 × 1672 da arte. Campos vazios usam o padrão.</small>
+              </div>
+              <div id="layerFields" class="layer-fields"></div>
+              <button type="button" id="resetLayer" class="inline-btn">Usar padrão da camada</button>
+            </div>
+            <fieldset class="adjust-colors">
+              <legend>Cores do tema</legend>
+              <div id="editColors" class="adjust-color-grid"></div>
+            </fieldset>
+          </form>
+        </section>
+      </div>
+
+      <aside id="preview" class="output-monitor adjustment-monitor" aria-labelledby="adjustPreviewHeading">
+        <header class="monitor-heading"><h2 id="adjustPreviewHeading">Prévia do tema</h2><span class="monitor-format">9:16</span></header>
+        <div class="monitor-stage">
+          <figure class="theme-monitor">
+            <div class="monitor-frame">
+              <img id="adjustPreviewImage" alt="" hidden />
+              <p id="adjustPlaceholder">Selecione um tema.</p>
+              <div id="liveThemeSurface" class="live-theme-surface" tabindex="0" role="group"
+                   aria-label="Editor visual do tema" aria-describedby="liveThemeHint" hidden>
+                <div id="liveThemeArtwork" class="live-theme-artwork"></div>
+                <div id="liveLayerSelection" class="live-layer-selection" hidden>
+                  <button type="button" class="live-layer-handle move-handle" data-gesture="move" aria-label="Mover camada" title="Arraste para mover"></button>
+                  <button type="button" class="live-layer-handle size-handle" data-gesture="resize" aria-label="Redimensionar camada" title="Arraste para redimensionar"></button>
+                </div>
+              </div>
+            </div>
+            <figcaption id="adjustPreviewCaption"></figcaption>
+          </figure>
+        </div>
+        <div class="monitor-actions">
+          <div id="liveThemeControls" class="live-theme-controls" hidden>
+            <button type="button" id="playThemeMotion" class="inline-btn" aria-pressed="false">Ver animação e transição</button>
+            <label for="liveLayerSelect">Camada selecionada</label>
+            <select id="liveLayerSelect"></select>
+            <p id="liveThemeHint">Arraste a camada para movê-la. Puxe a alça quadrada para mudar o tamanho. Use as setas para ajustes finos.</p>
+          </div>
+          <p id="adjustPreviewState" class="adjust-preview-state" role="status" hidden></p>
+          <div id="adjustFeedback" class="feedback" role="status" hidden></div>
+          <button type="button" id="renderAdjustment" class="inline-btn" disabled>Atualizar prévia</button>
+          <button type="button" id="saveAdjustment" class="submit-btn" disabled>Salvar alterações</button>
+        </div>
+      </aside>
+    </div>
+  </main>
+  <script src="/theme-cards.js"></script>
+  <script src="/ajustes-admin.js?v=3"></script>
+</body>
+</html>

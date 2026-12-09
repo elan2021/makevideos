@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="video-studio-page">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#171e29" />
+  <title>Administração de temas | Master Audio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/studio-workspace.css" />
+  <link rel="stylesheet" href="/temas-admin.css" />
+</head>
+<body class="studio-body video-studio theme-admin">
+  <a class="skip-to-editor" href="#biblioteca">Ir para a biblioteca</a>
+  <header class="workspace-top">
+    <div class="workspace-top-inner">
+      <a href="/studio" class="workspace-brand" aria-label="Master Audio, Estúdio de vídeo">
+        <img src="/logo.png" alt="Master Audio" />
+      </a>
+      <div class="workspace-account">
+        <a class="admin-studio-link" href="/studio">Voltar ao Studio</a>
+        <span class="account-avatar" id="themeAdminUserInitial" aria-hidden="true">M</span>
+        <span id="studioUserLabel">Estabelecimento</span>
+        <button type="button" id="themeAdminLogout">Sair</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <header class="workspace-intro">
+      <div>
+        <h1>Administração de temas</h1>
+        <p>Organize as artes, animações e categorias disponíveis no Studio.</p>
+      </div>
+      <nav class="admin-shortcuts" aria-label="Atalhos da administração">
+        <a class="inline-btn" href="#categorias">Categorias</a>
+        <a class="inline-btn" href="#trilhas">Trilhas sonoras</a>
+        <a class="inline-btn admin-import-link" href="#importar">Importar tema</a>
+      </nav>
+    </header>
+
+    <div class="admin-workspace">
+      <section id="biblioteca" class="admin-library" aria-labelledby="libraryHeading">
+        <header class="admin-panel-heading">
+          <div>
+            <h2 id="libraryHeading">Biblioteca de temas</h2>
+            <p id="adminThemeCount" role="status">Carregando temas…</p>
+          </div>
+        </header>
+        <div class="admin-filters">
+          <div class="field-group">
+            <label for="adminThemeSearch">Buscar tema</label>
+            <input id="adminThemeSearch" type="search" maxlength="80" placeholder="Ex. Natal, ofertas, açougue" disabled />
+          </div>
+          <div class="field-group" id="adminThemeFilterControl" hidden>
+            <label for="adminThemeCategoryFilter">Categoria</label>
+            <select id="adminThemeCategoryFilter"></select>
+          </div>
+        </div>
+        <div id="themeAdminGallery" class="theme-gallery theme-admin-gallery" aria-label="Temas importados"></div>
+        <div id="themeAdminEmpty" class="editor-empty admin-empty" hidden>
+          <p id="themeAdminEmptyMessage"></p>
+          <button type="button" id="clearAdminFilters" class="inline-btn" hidden>Limpar filtros</button>
+        </div>
+      </section>
+
+      <aside class="admin-tools" aria-label="Ferramentas da biblioteca">
+        <section id="importar" class="admin-upload" aria-labelledby="importHeading">
+          <h2 id="importHeading">Importar tema</h2>
+          <p>Escolha a animação e adicione o pacote do tema à biblioteca.</p>
+          <div class="field-group">
+            <label for="themeAnimation">Animação do tema</label>
+            <select id="themeAnimation" aria-describedby="themeAnimationHint" disabled></select>
+            <small id="themeAnimationHint" class="field-hint"></small>
+          </div>
+          <div class="field-group">
+            <label for="themeImportCategory">Categoria do tema</label>
+            <select id="themeImportCategory" disabled>
+              <option value="">Sem categoria</option>
+            </select>
+          </div>
+          <div id="themeDropZone" class="admin-dropzone">
+            <p>Arraste um arquivo ZIP aqui</p>
+            <small>ZIP de até 20 MB. Só as imagens listadas em theme.json entram no tema.</small>
+            <button type="button" id="uploadThemeBtn" class="inline-btn" disabled>Selecionar arquivo ZIP</button>
+            <input type="file" id="themeZip" accept=".zip,application/zip" hidden />
+          </div>
+          <a class="admin-example" href="/masteraudio-tema-exemplo.zip" download>Baixar pacote de exemplo</a>
+          <div id="themeUploadFeedback" class="feedback" role="status" hidden></div>
+        </section>
+
+        <section id="encartes" class="admin-categories" aria-labelledby="flyerThemesTitle">
+          <h2 id="flyerThemesTitle">Modelos de encarte</h2>
+          <p>Envie um ZIP com encarte.json para adicionar um modelo ao editor A4.</p>
+          <form id="flyerThemeUpload" class="admin-category-form">
+            <div class="field-group">
+              <label for="flyerThemeZip">Pacote de encarte</label>
+              <div class="file-picker">
+                <input id="flyerThemeZip" type="file" accept=".zip,application/zip" required aria-describedby="flyerThemeLimit" />
+                <span class="file-picker-button" aria-hidden="true">Escolher ZIP</span>
+                <span id="flyerThemeFilename" class="file-picker-name" aria-hidden="true">Nenhum arquivo</span>
+              </div>
+              <small class="field-hint" id="flyerThemeLimit">Até 20 MB. Inclua encarte.json na raiz do ZIP.</small>
+            </div>
+            <button type="submit" id="flyerThemeSubmit" class="inline-btn admin-primary">Importar modelo</button>
+          </form>
+          <a class="admin-example" href="/masteraudio-encarte-exemplo.zip" download>Baixar ZIP de exemplo</a>
+          <div id="flyerThemeFeedback" class="feedback" role="status" hidden></div>
+          <ul id="flyerThemeList" class="theme-category-list" aria-label="Modelos de encarte importados"></ul>
+        </section>
+
+        <section id="categorias" class="admin-categories" aria-labelledby="themeCategoriesTitle">
+          <h2 id="themeCategoriesTitle">Categorias</h2>
+          <p>Crie grupos para facilitar a seleção de temas no Studio.</p>
+          <form id="categoryForm" class="admin-category-form">
+            <div class="field-group">
+              <label for="categoryName">Nome da categoria</label>
+              <input id="categoryName" type="text" minlength="2" maxlength="60" placeholder="Ex. Natal" required />
+            </div>
+            <div class="admin-category-actions">
+              <button type="submit" id="categorySave" class="inline-btn admin-primary">Criar categoria</button>
+              <span id="categoryCancelControl" hidden><button type="button" id="categoryCancel" class="inline-btn">Cancelar</button></span>
+            </div>
+          </form>
+          <div id="themeCategoryFeedback" class="feedback" role="status" hidden></div>
+          <p id="themeCategoriesEmpty" class="editor-empty" hidden>Nenhuma categoria cadastrada.</p>
+          <ul id="themeCategories" class="theme-category-list" aria-label="Categorias cadastradas"></ul>
+        </section>
+        <section id="trilhas" class="admin-categories admin-soundtracks" aria-labelledby="soundtracksHeading">
+          <h2 id="soundtracksHeading">Trilhas sonoras</h2>
+          <p>Os áudios adicionados aqui ficam disponíveis no Studio.</p>
+          <form id="soundtrackUpload" class="admin-category-form">
+            <div class="field-group">
+              <label for="soundtrackFile">Arquivo de áudio</label>
+              <div class="file-picker">
+                <input id="soundtrackFile" type="file" accept=".mp3,.wav,.m4a" aria-describedby="soundtrackLimit" required />
+                <span class="file-picker-button" aria-hidden="true">Escolher áudio</span>
+                <span id="soundtrackFilename" class="file-picker-name" aria-hidden="true">Nenhum arquivo</span>
+              </div>
+              <small class="field-hint" id="soundtrackLimit">MP3, WAV ou M4A. Até 40 MB e 10 minutos.</small>
+            </div>
+            <button id="soundtrackSave" class="inline-btn admin-primary" type="submit">Adicionar trilha</button>
+          </form>
+          <div id="soundtrackFeedback" class="feedback" role="status" hidden></div>
+          <p id="soundtracksEmpty" class="editor-empty" role="status">Carregando trilhas…</p>
+          <ul id="soundtrackList" class="theme-category-list" aria-label="Trilhas disponíveis"></ul>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <dialog id="themeInspector" class="theme-inspector" aria-labelledby="themeInspectorTitle">
+    <div class="inspector-layout">
+      <figure class="inspector-art">
+        <img id="themeInspectorImage" alt="" hidden />
+        <p id="themeInspectorPlaceholder" hidden>Este tema não tem miniatura.</p>
+      </figure>
+      <div class="inspector-content">
+        <header class="inspector-heading">
+          <div>
+            <h2 id="themeInspectorTitle">Detalhes do tema</h2>
+            <p id="themeInspectorAnimation"></p>
+          </div>
+          <form method="dialog">
+            <button type="submit" class="inline-btn">Fechar</button>
+          </form>
+        </header>
+        <form id="themeCategoryAssignment">
+          <fieldset>
+            <legend id="themeCategoryAssignmentTitle">Categorias</legend>
+            <p id="themeAssignmentEmpty" class="editor-empty" hidden>Crie uma categoria na administração para associá-la a este tema.</p>
+            <div id="themeCategoryChoices" class="theme-category-choices"></div>
+          </fieldset>
+          <button type="submit" id="themeCategorySave" class="inline-btn admin-primary">Salvar categorias</button>
+        </form>
+        <div id="themeInspectorFeedback" class="feedback" role="status" hidden></div>
+        <div id="themeDeleteControl" class="inspector-delete" hidden>
+          <a id="themeInspectorAdjust" class="inline-btn" href="/admin/ajustes">Editar ajustes</a>
+          <button type="button" id="deleteThemeBtn" class="inline-btn">Excluir tema</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="themeAdminFeedback" class="feedback admin-feedback" role="status" hidden></div>
+
+  <script src="/theme-cards.js"></script>
+  <script src="/encarte-admin.js"></script>
+  <script src="/temas-admin.js?v=2"></script>
+</body>
+</html>

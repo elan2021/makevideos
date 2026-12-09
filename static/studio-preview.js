@@ -1,0 +1,167 @@
+"use strict";
+
+function createStudioPreview({ host, still, placeholder, toggle }) {
+  const preference = matchMedia("(prefers-reduced-motion: reduce)");
+  const media = {};
+  let loadPlayer;
+  let player;
+  let theme;
+  let themeRequest;
+  let frame = 0;
+  let stopWatching = () => {};
+  let offers = [];
+  let brand = "";
+  let playing = !preference.matches;
+  let visible = true;
+  let ready = false;
+
+  function updateControls() {
+    const action = playing ? "Pausar prévia" : "Reproduzir prévia";
+    toggle.hidden = !ready || !visible;
+    toggle.setAttribute("aria-label", action);
+    toggle.title = action;
+    toggle.dataset.paused = String(!playing);
+    host.classList.toggle("studio-preview-ready", ready);
+    host.setAttribute("aria-hidden", String(!ready));
+    still.hidden = !still.hasAttribute("src");
+    still.setAttribute("aria-hidden", String(ready));
+    placeholder.hidden = ready || !still.hidden;
+    host.setAttribute("aria-label", theme ? `Prévia animada — ${theme.name}` : "Prévia animada das ofertas");
+  }
+
+  function waitForArtwork(current) {
+    stopWatching();
+    const check = () => {
+      const background = host.querySelector('[data-theme-layer="paper"], [data-l1-part="l1-fundo"]');
+      const image = background || host.querySelector("img");
+      const bounds = image?.getBoundingClientRect();
+      if (!image?.complete || !image.naturalWidth || !bounds?.width || !bounds.height || theme !== current) return;
+      ready = true;
+      stopWatching();
+      updateControls();
+    };
+    const observer = new MutationObserver(check);
+    observer.observe(host, { childList: true, subtree: true });
+    const resize = new ResizeObserver(check);
+    resize.observe(host);
+    host.addEventListener("load", check, true);
+    stopWatching = () => {
+      observer.disconnect();
+      resize.disconnect();
+      host.removeEventListener("load", check, true);
+      stopWatching = () => {};
+    };
+    check();
+  }
+
+  function bundle() {
+    if (typeof window.mountStudioPreview === "function") return Promise.resolve();
+    if (!loadPlayer) {
+      loadPlayer = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "/theme-live.js";
+        script.onload = resolve;
+        script.onerror = () => { loadPlayer = null; script.remove(); reject(new Error("Editor visual indisponível.")); };
+        document.head.append(script);
+      });
+    }
+    return loadPlayer;
+  }
+
+  function schedule() {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const active = theme;
+      if (!active?.details || !player) return;
+      const selectedOffers = offers.slice(0, 20);
+      const items = selectedOffers.map(({ name, price, size, unit }) => ({ name, price, size, unit }));
+      const photos = selectedOffers.map(({ imageData }) => imageData || undefined);
+      if (!items.length) {
+        items.push({ name: "Produto de teste", price: 0, unit: "un." });
+        photos.push("/api/themes/preview-product");
+      }
+      const { settings, id, art, l1Layers, transitionPalette } = active.details;
+      player.draw({
+        theme: { ...settings, themeId: id, l1Layers, transitionPalette }, art, offers: items, photos,
+        brand: brand.trim() || "Minha loja", logo: media.logo, badge: media.badge,
+        playing: playing && visible && !document.hidden,
+      }, active.onReady, active.onError);
+    });
+  }
+
+  async function select(id, name, thumbnail) {
+    if (theme?.id === id && theme?.details && ready) return;
+    themeRequest?.abort();
+    stopWatching();
+    ready = false;
+    if (player) { player.dispose(); player = null; }
+    theme = id ? { id, name } : null;
+    if (thumbnail) still.src = thumbnail;
+    else still.removeAttribute("src");
+    still.alt = theme ? `Arte do tema ${name}` : "";
+    placeholder.textContent = theme ? "Carregando a prévia do tema…" : "Selecione um tema para ver a prévia.";
+    updateControls();
+    if (!theme) return;
+
+    const current = theme;
+    const controller = new AbortController();
+    themeRequest = controller;
+    current.onReady = () => { if (theme === current) waitForArtwork(current); };
+    current.onError = () => {
+      if (theme !== current) return;
+      stopWatching();
+      ready = false;
+      current.details = null;
+      if (player) { player.dispose(); player = null; }
+      placeholder.textContent = "Não foi possível abrir a prévia animada.";
+      updateControls();
+    };
+    try {
+      const [, details] = await Promise.all([
+        bundle(),
+        themeRequestJson(`/api/themes/${id}/adjustments`, controller.signal),
+      ]);
+      if (theme !== current) return;
+      current.details = details;
+      player = window.mountStudioPreview(host);
+      schedule();
+    } catch (error) {
+      if (error.name !== "AbortError") current.onError();
+    }
+  }
+
+  toggle.addEventListener("click", () => {
+    playing = !playing;
+    updateControls();
+    schedule();
+  });
+  preference.addEventListener("change", ({ matches }) => {
+    if (!matches) return;
+    playing = false;
+    updateControls();
+    schedule();
+  });
+  document.addEventListener("visibilitychange", schedule);
+
+  return {
+    select,
+    update(nextOffers, nextBrand) { offers = nextOffers; brand = nextBrand; schedule(); },
+    setVisible(value) { visible = value; updateControls(); schedule(); },
+    setAsset(key, file) {
+      if (media[key]) URL.revokeObjectURL(media[key]);
+      media[key] = file ? URL.createObjectURL(file) : undefined;
+      schedule();
+    },
+    stillFailed() {
+      still.removeAttribute("src");
+      updateControls();
+    },
+  };
+}
+
+async function themeRequestJson(url, signal) {
+  const response = await fetch(url, { signal, cache: "no-store" });
+  if (!response.ok) throw new Error("O tema não está disponível.");
+  return response.json();
+}

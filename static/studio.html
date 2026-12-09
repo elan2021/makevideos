@@ -1,180 +1,409 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="video-studio-page">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Master Audio — Estúdio de Narração</title>
+  <meta name="theme-color" content="#171e29" />
+  <title>Estúdio de vídeo | Master Audio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/studio-workspace.css?v=2" />
 </head>
-<body class="studio-body">
-  <header class="studio-topbar">
-    <div class="studio-brand">
-      <img src="/logo.png" alt="Master Audio" class="studio-logo" />
-      <nav class="studio-nav" aria-label="Navegação do estúdio">
-        <a href="/studio" class="nav-link active">Estúdio de Spot</a>
-        <a href="/clonar" class="nav-link">Clonar Voz</a>
-      </nav>
-    </div>
-    <div class="studio-user">
-      <span id="studioUserLabel" class="user-pill">Estabelecimento</span>
-      <button type="button" id="studioLogoutBtn" class="logout-pill">Sair</button>
+<body class="studio-body video-studio">
+  <a class="skip-to-editor" href="#tema">Ir para o editor</a>
+  <header class="workspace-top">
+    <div class="workspace-top-inner">
+      <a href="/studio" class="workspace-brand" aria-label="Master Audio, Estúdio de vídeo">
+        <img src="/logo.png" alt="Master Audio" />
+      </a>
+      <div class="workspace-account">
+        <a class="workspace-link" href="/encarte">Encarte A4</a>
+        <a class="workspace-link" href="/spot-publicitario">Spot publicitário</a>
+        <span class="account-avatar" id="studioUserInitial" aria-hidden="true">M</span>
+        <span id="studioUserLabel">Estabelecimento</span>
+        <button type="button" id="studioLogoutBtn">Sair</button>
+      </div>
     </div>
   </header>
 
-  <main class="studio-main">
-    <section class="studio-card" aria-label="Gerador de áudio">
-      <div class="studio-header">
-        <span class="badge">Produção de Áudio</span>
-        <h1>Crie sua narração</h1>
-        <p>Gere a locução no Qwen3 TTS e faça a mixagem automática com ducking em WAV.</p>
+  <main class="workspace">
+    <header class="workspace-intro">
+      <div>
+        <h1>Estúdio de vídeo</h1>
+        <p>Crie vídeos de ofertas com seus produtos, sua marca e uma locução personalizada.</p>
       </div>
+      <a class="inline-btn mobile-monitor-link" href="#saida">Ir para a prévia</a>
+    </header>
 
-      <!-- Abas -->
-      <div class="tabs" role="tablist" aria-label="Modo de criação">
-        <button
-          type="button"
-          class="tab-btn active"
-          role="tab"
-          id="tabPaste"
-          aria-selected="true"
-          aria-controls="panelPaste"
-          data-mode="paste"
-        >
-          Colar narração
-        </button>
-        <button
-          type="button"
-          class="tab-btn"
-          role="tab"
-          id="tabAi"
-          aria-selected="false"
-          aria-controls="panelAi"
-          data-mode="ai"
-        >
-          Gerar com IA
-        </button>
-      </div>
+    <nav class="production-steps" aria-label="Etapas da edição">
+      <a href="#tema" aria-current="step"><span aria-hidden="true">1</span>Tema e formato</a>
+      <a href="#produtos"><span aria-hidden="true">2</span>Produtos</a>
+      <a href="#locucao"><span aria-hidden="true">3</span>Locução</a>
+    </nav>
 
-      <form id="audioForm" novalidate>
-        <!-- Aba 1: Colar narração -->
-        <div id="panelPaste" class="tab-panel" role="tabpanel" aria-labelledby="tabPaste">
-          <div class="field-group">
-            <label for="narrationText">Colar narração</label>
-            <textarea
-              id="narrationText"
-              name="narrationText"
-              rows="5"
-              maxlength="4000"
-              placeholder="Cole aqui o texto completo da sua narração..."
-            ></textarea>
-          </div>
-        </div>
-
-        <!-- Aba 2: Gerar com IA -->
-        <div id="panelAi" class="tab-panel" role="tabpanel" aria-labelledby="tabAi" hidden>
-          <div class="field-group">
-            <label for="aiPrompt">Descreva o tema ou oferta para a IA criar a narração</label>
-            <textarea
-              id="aiPrompt"
-              name="aiPrompt"
-              rows="4"
-              maxlength="3000"
-              placeholder="Ex: Promoção de fim de semana com 20% de desconto em toda a loja, tom animado e urgente."
-            ></textarea>
-          </div>
-          <div class="field-group">
-            <label for="aiTone">Estilo da locução</label>
-            <select id="aiTone" name="aiTone">
-              <option value="Varejo / Oferta">Varejo / Oferta</option>
-              <option value="Institucional / Corporativo">Institucional / Corporativo</option>
-              <option value="Jovem / Descontraído">Jovem / Descontraído</option>
-              <option value="Sofisticado / Premium">Sofisticado / Premium</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- Escolha o fundo & Escolha a voz -->
-        <div class="studio-grid">
-          <div class="field-group">
-            <label for="musicFile">Escolha o fundo (MP3, WAV, M4A)</label>
-            <input
-              type="file"
-              id="musicFile"
-              name="musicFile"
-              class="file-input"
-              accept="audio/*,.mp3,.wav,.m4a"
-            />
-          </div>
-
-          <div class="field-group">
-            <div class="label-row">
-              <label for="voiceSelect">Escolha a voz (Modal GPU)</label>
-              <a href="/clonar" class="inline-link">+ Clonar voz</a>
+    <div class="workspace-grid">
+      <div class="editor">
+        <section class="editor-section" id="tema" aria-labelledby="themeHeading">
+          <header class="section-heading">
+            <div>
+              <h2 id="themeHeading">Tema e formato</h2>
+              <p>Escolha a arte que vai aparecer no vídeo.</p>
             </div>
-            <select id="voiceSelect" name="voiceSelect" required>
-              <option value="">Carregando vozes...</option>
-            </select>
+            <div class="field-group theme-filter-field" id="studioThemeFilterControl" hidden>
+              <label for="studioThemeCategoryFilter">Categoria</label>
+              <select id="studioThemeCategoryFilter"></select>
+            </div>
+          </header>
+          <input id="videoTemplate" type="hidden" value="" />
+          <div id="themeGalleryFeedback" class="feedback error" role="status" hidden></div>
+          <div class="theme-gallery-wrap">
+            <div id="themeGallery" class="theme-gallery" role="radiogroup" aria-label="Temas disponíveis"></div>
+            <div class="gallery-footer" id="galleryControls" hidden>
+              <span id="themeCount"></span>
+              <div class="gallery-arrows">
+                <button type="button" class="gallery-arrow" id="themePrevious" aria-label="Ver temas anteriores">‹</button>
+                <button type="button" class="gallery-arrow" id="themeNext" aria-label="Ver próximos temas">›</button>
+              </div>
+            </div>
           </div>
-        </div>
+          <p id="themeGalleryEmpty" class="editor-empty"><span id="themeGalleryEmptyMessage">Carregando os temas…</span></p>
 
-        <!-- Ajustes da mixagem (padrão 5.6s e 12 dB) -->
-        <div class="studio-grid">
-          <div class="field-group">
-            <label for="entrySeconds">Entrada da voz (segundos)</label>
-            <div class="inline-field">
-              <input
-                type="number"
-                id="entrySeconds"
-                name="entrySeconds"
-                min="0"
-                max="30"
-                step="0.1"
-                value="5.6"
-                required
-              />
-              <button type="button" id="suggestEntryBtn" class="inline-btn" disabled>
-                Sugerir
-              </button>
+          <div class="studio-grid campaign-fields">
+            <div class="field-group">
+              <label for="videoBrand">Nome do negócio</label>
+              <input id="videoBrand" type="text" maxlength="60" placeholder="Ex. Mercado Bom Preço" />
+            </div>
+            <div class="field-group">
+              <label for="videoFormat">Formato do vídeo</label>
+              <select id="videoFormat" aria-describedby="formatHint">
+                <option value="9:16">Vertical · 9:16</option>
+                <option value="4:5">Feed · 4:5</option>
+                <option value="1:1">Quadrado · 1:1</option>
+              </select>
+              <small id="formatHint" class="field-hint" hidden>Este tema usa o formato vertical.</small>
+            </div>
+            <div class="field-group">
+              <label for="videoTitle">Título do vídeo</label>
+              <input id="videoTitle" type="text" maxlength="160" placeholder="Ofertas da semana" />
             </div>
           </div>
 
-          <div class="field-group">
-            <label for="duckDb">Redução da música durante a fala (dB)</label>
-            <input
-              type="number"
-              id="duckDb"
-              name="duckDb"
-              min="6"
-              max="36"
-              step="1"
-              value="12"
-              required
-            />
+          <details class="editor-disclosure" id="acougueLogoGroup" hidden>
+            <summary>Logo da loja e selo da oferta <span>Opcional</span></summary>
+            <div class="studio-grid">
+              <div class="field-group">
+                <label for="acougueLogo">Logo da loja</label>
+                <div class="file-picker">
+                  <input id="acougueLogo" type="file" accept="image/png,image/jpeg,image/webp" />
+                  <span class="file-picker-button" aria-hidden="true">Escolher logo</span>
+                  <span class="file-picker-name" aria-hidden="true">Nenhum arquivo</span>
+                </div>
+              </div>
+              <div class="field-group">
+                <label for="offerBadge">Selo da oferta</label>
+                <div class="file-picker">
+                  <input id="offerBadge" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="offerBadgeHint" />
+                  <span class="file-picker-button" aria-hidden="true">Escolher selo</span>
+                  <span class="file-picker-name" aria-hidden="true">Nenhum arquivo</span>
+                </div>
+                <small class="field-hint" id="offerBadgeHint">Substitui o selo principal do tema no vídeo.</small>
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <section class="editor-section" id="produtos" aria-labelledby="productsHeading">
+          <header class="section-heading">
+            <div>
+              <h2 id="productsHeading">Produtos</h2>
+              <p>A ordem desta lista é a ordem das ofertas no vídeo.</p>
+            </div>
+            <button type="button" id="addProductBtn" class="inline-btn add-product"><span aria-hidden="true">+</span> Adicionar produto</button>
+          </header>
+          <div id="videoOffersGroup">
+            <details class="editor-disclosure import-offers" id="importOffers">
+              <summary>Importar lista de ofertas</summary>
+              <div class="field-group">
+                <label for="videoOffers">Cole um produto por linha</label>
+                <textarea id="videoOffers" rows="3" placeholder="Arroz Tio João — R$ 24,90 — 5 kg&#10;Feijão Camil — R$ 8,49 — 1 kg"></textarea>
+              </div>
+              <button type="button" id="importProductsBtn" class="inline-btn">Adicionar produtos da lista</button>
+            </details>
+            <div id="productFeedback" class="feedback" role="status" hidden></div>
+            <p id="productsEmpty" class="editor-empty" hidden>Adicione um produto com nome e preço ou importe uma lista de ofertas.</p>
+            <div id="productCards" class="product-cards"></div>
+          </div>
+        </section>
+
+        <section id="locucao" class="editor-section" aria-labelledby="audioHeading">
+          <h2 id="audioHeading">Locução</h2>
+          <p class="section-description">Escreva seu roteiro ou gere um com IA. Depois, escolha a voz e a trilha do vídeo.</p>
+          <!-- Abas -->
+          <div class="tabs" role="tablist" aria-label="Modo de criação">
+            <button
+              type="button"
+              class="tab-btn active"
+              role="tab"
+              id="tabPaste"
+              aria-selected="true"
+              aria-controls="panelPaste"
+              data-mode="paste"
+            >
+              Colar narração
+            </button>
+            <button
+              type="button"
+              class="tab-btn"
+              role="tab"
+              id="tabAi"
+              aria-selected="false"
+              aria-controls="panelAi"
+              data-mode="ai"
+            >
+              Gerar com IA
+            </button>
+          </div>
+
+          <form id="audioForm" novalidate>
+            <!-- Aba 1: Colar narração -->
+            <div id="panelPaste" class="tab-panel" role="tabpanel" aria-labelledby="tabPaste">
+              <div class="field-group">
+                <label for="narrationText">Texto da locução</label>
+                <textarea
+                  id="narrationText"
+                  name="narrationText"
+                  rows="5"
+                  maxlength="4000"
+                  placeholder="Cole aqui o texto completo da sua narração..."
+                ></textarea>
+              </div>
+            </div>
+
+            <!-- Aba 2: Gerar com IA -->
+            <div id="panelAi" class="tab-panel" role="tabpanel" aria-labelledby="tabAi" hidden>
+              <div class="studio-grid">
+                <div class="field-group">
+                  <label for="aiKind">Tipo de vinheta</label>
+                  <select id="aiKind" name="aiKind">
+                    <option value="auto">Detectar pelo conteúdo</option>
+                    <option value="oferta do dia">Oferta do dia</option>
+                    <option value="oferta relâmpago">Oferta relâmpago</option>
+                    <option value="aviso">Aviso da loja</option>
+                    <option value="data comemorativa">Data comemorativa</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="aiDuration">Duração desejada (segundos)</label>
+                  <input id="aiDuration" name="aiDuration" type="number" min="5" max="180" step="1" value="30" />
+                </div>
+              </div>
+              <div class="studio-grid">
+                <div class="field-group">
+                  <label for="aiValidity">Validade, se houver</label>
+                  <input id="aiValidity" name="aiValidity" type="text" maxlength="160" placeholder="Ex. Sábado, das 8h às 18h" />
+                </div>
+                <div class="field-group">
+                  <label for="aiConditions">Condições, se houver</label>
+                  <input id="aiConditions" name="aiConditions" type="text" maxlength="300" placeholder="Ex. Até 2 unidades por cliente" />
+                </div>
+              </div>
+              <div class="field-group">
+                <label for="aiPrompt">Informações da campanha</label>
+                <textarea
+                  id="aiPrompt"
+                  name="aiPrompt"
+                  rows="4"
+                  maxlength="3000"
+                  placeholder="Ex: Promoção de fim de semana com 20% de desconto em toda a loja, tom animado e urgente."
+                ></textarea>
+              </div>
+              <div class="field-group">
+                <label for="aiTone">Estilo da locução</label>
+                <select id="aiTone" name="aiTone">
+                  <option value="Varejo / Oferta">Varejo / Oferta</option>
+                  <option value="Institucional / Corporativo">Institucional / Corporativo</option>
+                  <option value="Jovem / Descontraído">Jovem / Descontraído</option>
+                  <option value="Sofisticado / Premium">Sofisticado / Premium</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <button type="button" id="generateScriptBtn" class="inline-btn">Gerar roteiro com IA</button>
+              </div>
+              <div class="field-group">
+                <label for="aiScript">Roteiro da locução</label>
+                <textarea id="aiScript" rows="5" maxlength="4000"
+                  placeholder="O roteiro usará os dados do negócio e os produtos. Você pode revisar o texto antes de gerar a voz."></textarea>
+              </div>
+              <div id="aiScriptDetails" class="script-review" aria-live="polite" hidden>
+                <h3 id="aiScriptTitle"></h3>
+                <p><strong>Direção de voz</strong> <span id="aiScriptDirection"></span></p>
+                <div id="aiScriptReview" hidden>
+                  <strong>Conferir antes de gravar</strong>
+                  <ul></ul>
+                </div>
+              </div>
+            </div>
+
+            <!-- Escolha o fundo & Escolha a voz -->
+            <div class="studio-grid">
+              <div class="field-group">
+                <div role="group" aria-labelledby="musicHeading">
+                  <label id="musicHeading" for="openSoundtracks">Trilha sonora (opcional)</label>
+                  <div class="music-actions">
+                    <button type="button" id="openSoundtracks" class="inline-btn" aria-haspopup="dialog">Selecionar trilha</button>
+                    <button type="button" id="uploadMusicFile" class="inline-btn">Enviar arquivo</button>
+                    <input id="musicFile" type="file" accept="audio/*,.mp3,.wav,.m4a" hidden />
+                  </div>
+                  <div class="music-selection">
+                    <span id="selectedSoundtrackName" class="field-hint" role="status">Sem trilha</span>
+                    <button type="button" id="clearSoundtrack" class="inline-btn" hidden>Remover trilha</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label for="openVoices">Voz da locução</label>
+                <button type="button" id="openVoices" class="inline-btn" aria-haspopup="dialog">Selecionar locutor</button>
+                <p id="selectedVoiceName" class="field-hint" role="status">Nenhuma voz selecionada</p>
+              </div>
+            </div>
+
+            <details class="editor-disclosure mix-options">
+              <summary>Ajustes da prévia de áudio</summary>
+              <div class="studio-grid">
+              <div class="field-group">
+                <label for="entrySeconds">Entrada da voz (segundos)</label>
+                <div class="inline-field">
+                  <input
+                    type="number"
+                    id="entrySeconds"
+                    name="entrySeconds"
+                    min="0"
+                    max="30"
+                    step="0.1"
+                    value="5.6"
+                    required
+                  />
+                  <button type="button" id="suggestEntryBtn" class="inline-btn" disabled>
+                    Sugerir
+                  </button>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label for="duckDb">Redução da música durante a fala (dB)</label>
+                <input
+                  type="number"
+                  id="duckDb"
+                  name="duckDb"
+                  min="6"
+                  max="36"
+                  step="1"
+                  value="12"
+                  required
+                />
+              </div>
+            </div>
+
+            </details>
+
+            <div id="studioFeedback" class="feedback" role="status" aria-live="polite" hidden></div>
+
+            <button type="submit" id="generateAudioBtn" class="submit-btn">
+              <span class="btn-text">Gerar prévia de áudio</span>
+              <span class="btn-loader" aria-hidden="true" hidden></span>
+            </button>
+          </form>
+
+          <!-- Resultado final WAV -->
+          <div id="spotOutput" class="spot-output" hidden>
+            <div class="spot-output-header">
+              <span>Prévia da locução</span>
+              <a id="spotDownload" class="download-link" download="spot-masteraudio.wav">Baixar WAV</a>
+            </div>
+            <audio id="spotPreview" aria-label="Prévia da locução" controls class="spot-audio"></audio>
+          </div>
+        </section>
+      </div>
+
+      <aside id="saida" class="output-monitor" aria-labelledby="outputHeading">
+        <header class="monitor-heading">
+          <h2 id="outputHeading">Prévia e exportação</h2>
+          <div class="studio-monitor-tools">
+            <button id="studioMotionToggle" type="button" aria-label="Pausar prévia" title="Pausar prévia" hidden><span aria-hidden="true"></span></button>
+            <span id="monitorFormat" class="monitor-format">9:16</span>
+          </div>
+        </header>
+
+        <div class="monitor-stage">
+          <figure id="themeMonitor" class="theme-monitor">
+            <div class="monitor-frame" id="monitorFrame">
+              <img id="monitorImage" alt="" hidden />
+              <p id="monitorPlaceholder">Selecione um tema para ver a prévia.</p>
+              <div id="studioMotionPreview" role="img" aria-label="Prévia animada das ofertas" aria-hidden="true"></div>
+            </div>
+          </figure>
+          <video id="monitorVideo" controls playsinline preload="metadata" aria-label="Vídeo de ofertas gerado" hidden></video>
+        </div>
+
+        <dl class="output-summary">
+          <div><dt>Produtos</dt><dd id="outputProducts">Nenhum adicionado</dd></div>
+          <div><dt>Voz</dt><dd id="outputVoice">Selecione na etapa de locução</dd></div>
+        </dl>
+        <div class="monitor-actions">
+          <div id="videoFeedback" class="feedback" role="status" hidden></div>
+          <button type="button" id="generateVideoBtn" class="submit-btn" disabled>
+            <span class="btn-text">Gerar vídeo</span>
+            <span class="btn-loader" aria-hidden="true" hidden></span>
+          </button>
+          <p id="videoProgress" class="video-progress" role="status" hidden></p>
+          <div id="videoOutput" hidden>
+            <a id="videoDownload" class="download-link" download="reelforge-video.mp4">Baixar MP4</a>
+            <button type="button" id="switchMonitorView" class="monitor-switch">Ver prévia do tema</button>
           </div>
         </div>
-
-        <div id="studioFeedback" class="feedback" role="status" aria-live="polite" hidden></div>
-
-        <button type="submit" id="generateAudioBtn" class="submit-btn">
-          <span class="btn-text">Gerar áudio</span>
-          <span class="btn-loader" aria-hidden="true" hidden></span>
-        </button>
-      </form>
-
-      <!-- Resultado final WAV -->
-      <div id="spotOutput" class="spot-output" hidden>
-        <div class="spot-output-header">
-          <span>Spot pronto para ouvir</span>
-          <a id="spotDownload" class="download-link" download="spot-masteraudio.wav">Baixar WAV</a>
-        </div>
-        <audio id="spotPreview" controls class="spot-audio"></audio>
-      </div>
-    </section>
+      </aside>
+    </div>
   </main>
 
-  <script src="/studio.js"></script>
+  <dialog id="soundtrackDialog" class="media-picker" aria-labelledby="soundtrackDialogTitle">
+    <header class="media-picker-heading">
+      <div>
+        <h2 id="soundtrackDialogTitle">Selecionar trilha</h2>
+        <p>Ouça a prévia antes de usar uma trilha no vídeo.</p>
+      </div>
+      <form method="dialog">
+        <button type="submit" class="inline-btn">Fechar</button>
+      </form>
+    </header>
+    <p id="soundtrackDialogStatus" class="editor-empty" role="status"></p>
+    <ul id="soundtrackDialogList" class="media-picker-list" aria-label="Trilhas da biblioteca"></ul>
+  </dialog>
+
+  <dialog id="voiceDialog" class="media-picker" aria-labelledby="voiceDialogTitle">
+    <header class="media-picker-heading">
+      <div>
+        <h2 id="voiceDialogTitle">Selecionar locutor</h2>
+        <p>Ouça uma amostra da voz antes de escolher.</p>
+      </div>
+      <form method="dialog">
+        <button type="submit" class="inline-btn">Fechar</button>
+      </form>
+    </header>
+    <div class="field-group voice-search">
+      <label for="voiceSearch">Buscar locutor</label>
+      <input type="search" id="voiceSearch" placeholder="Digite o nome" />
+    </div>
+    <p id="voiceDialogStatus" class="editor-empty" role="status" hidden></p>
+    <ul id="voiceDialogList" class="media-picker-list" aria-label="Locutores disponíveis"></ul>
+  </dialog>
+
+  <script src="/theme-cards.js"></script>
+  <script src="/spot-audio.js?v=3"></script>
+  <script src="/product-list.js"></script>
+  <script src="/studio-preview.js?v=3"></script>
+  <script src="/studio.js?v=7"></script>
 </body>
 </html>

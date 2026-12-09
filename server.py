@@ -4,6 +4,11 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import sys
+import threading
+import tempfile
+import unicodedata
 import urllib.error
 import urllib.request
 import uuid
@@ -12,14 +17,36 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+import flyer_packages
+import soundtracks
+import theme_packages
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 VOICES_DIR = BASE_DIR / "voices"
 UPLOADS_DIR = BASE_DIR / "uploads"
+THEMES_DIR = BASE_DIR / "theme_uploads"
+FLYER_THEMES_DIR = BASE_DIR / "flyer_theme_uploads"
+SOUNDTRACKS_DIR = BASE_DIR / "soundtrack_uploads"
 TEST_OTP_CODE = os.environ.get("TEST_OTP_CODE", "123456")
-QWEN_STUDIO_URL = f"http://127.0.0.1:{os.environ.get('QWEN_STUDIO_PORT', '7860')}"
 DEFAULT_MODAL_API_URL = "https://elanbarbosa2017--chatterbox-ptbr-chatterbox-api.us-east.modal.run/synthesize"
+
+VIDEO_JOBS: dict[str, dict[str, Any]] = {}
+VIDEO_JOBS_LOCK = threading.Lock()
+THEME_PREVIEW_SLOT = threading.Lock()
+VERTICAL_OFFER_TEMPLATES = {"OfertaDoDia": "Oferta do Dia", "Acougue": "Ofertas do Açougue"}
+OFFER_TEMPLATES = {"RetailOffers", *VERTICAL_OFFER_TEMPLATES}
+RETAIL_NARRATION_SKILL = BASE_DIR / "skills" / "locucao-supermercado" / "SKILL.md"
+RETAIL_PRONUNCIATION = {
+    "coxa": "côxa", "coxas": "côxas",
+    "sobrecoxa": "sobrecôxa", "sobrecoxas": "sobrecôxas",
+    "sobre coxa": "sobrecôxa", "sobre coxas": "sobrecôxas",
+    "linguiça": "lingüiça", "linguiças": "lingüiças",
+}
+ADVERTISING_SPOT_SKILL = BASE_DIR / "skills" / "spot-publicitario" / "SKILL.md"
+NARRATION_TYPES = {"auto", "oferta do dia", "oferta relâmpago", "aviso", "data comemorativa"}
 
 
 def load_dotenv(env_path: Path) -> None:
@@ -38,12 +65,97 @@ def load_dotenv(env_path: Path) -> None:
 
 load_dotenv(BASE_DIR / ".env")
 
+ON_VERCEL = os.environ.get("VERCEL") == "1"
+QWEN_STUDIO_URL = os.environ.get("QWEN_STUDIO_URL", "").strip().rstrip("/")
+if not QWEN_STUDIO_URL and not ON_VERCEL:
+    QWEN_STUDIO_URL = f"http://127.0.0.1:{os.environ.get('QWEN_STUDIO_PORT', '7860')}"
+QWEN_STUDIO_TOKEN = os.environ.get("QWEN_STUDIO_TOKEN", "").strip()
+REELFORGE_ROOT = Path(os.environ.get("REELFORGE_ROOT", r"D:\reelforge"))
+REELFORGE_REMOTION_DIR = REELFORGE_ROOT / "remotion"
+BOTASAURUS_PACKAGES = Path(os.environ.get("BOTASAURUS_PACKAGES", str(REELFORGE_ROOT / "python_packages")))
+if BOTASAURUS_PACKAGES.is_dir() and str(BOTASAURUS_PACKAGES) not in sys.path:
+    sys.path.insert(0, str(BOTASAURUS_PACKAGES))
+VIDEO_OUTPUT_DIR = Path(os.environ.get("VIDEO_OUTPUT_DIR", str(REELFORGE_ROOT / "videos" / "masteraudio")))
+RENDER_TEMP_DIR = Path(os.environ.get("RENDER_TEMP_DIR", str(REELFORGE_ROOT / ".masteraudio-temp")))
+
+
+def _speech_tokens(text: str) -> list[str]:
+    ascii_text = "".join(c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c))
+    return re.findall(r"[^\W_]+", ascii_text)
+
+
+def _product_word_indices(offers: list[dict[str, Any]], words: list[dict[str, Any]]) -> list[int]:
+    names = [_speech_tokens(offer["name"]) for offer in offers]
+    tokens = [(token, i) for i, word in enumerate(words) for token in _speech_tokens(word["text"])]
+    plain = [token for token, _ in tokens]
+    cursor = 0
+    matches = []
+    for name in names:
+        if not name:
+            return []
+        minimum = 1 if len(name) == 1 or sum(other[:1] == name[:1] for other in names) == 1 else 2
+        match = None
+        for length in range(len(name), minimum - 1, -1):
+            match = next((i for i in range(cursor, len(plain) - length + 1) if plain[i:i + length] == name[:length]), None)
+            if match is not None:
+                cursor = match + length
+                break
+        if match is None:
+            return []
+        word_index = tokens[match][1]
+        if matches and words[word_index]["start"] - words[matches[-1]]["start"] < 0.3:
+            return []
+        matches.append(word_index)
+    return matches
+
+
+def _sync_offer_narration(spec: dict[str, Any], audio: Path, text: str, duration: float, template: str) -> str:
+    offers = spec["offers"]
+    lead = 0.3 if template == "RetailOffers" else 0
+    if lead:
+        spec["intro"] = {"seconds": lead}
+    target_end = duration + 0.15
+    per_offer = max(2.0, (target_end - lead) / len(offers))
+    for offer in offers:
+        offer["seconds"] = per_offer
+    if not text:
+        return "duration"
+    alignment = audio.with_suffix(".alignment.json")
+    with tempfile.TemporaryDirectory(prefix="reelforge-alignment-") as temporary:
+        script = Path(temporary) / "narration.txt"
+        script.write_text(text, encoding="utf-8")
+        try:
+            result = subprocess.run(
+                [sys.executable, str(REELFORGE_ROOT / "scripts" / "voice.py"), "--provider", "qwen3",
+                 "--align-wav", str(audio), "--text-file", str(script), "--out", str(alignment)],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=320,
+                env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+            )
+            if result.returncode != 0:
+                print(f"[ReelForge] Marcação da narração indisponível: {result.stderr.strip()[-600:]}")
+                return "duration"
+            words = json.loads(alignment.read_text(encoding="utf-8"))["words"]
+        except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as exc:
+            print(f"[ReelForge] Marcação da narração indisponível: {exc}")
+            return "duration"
+    spec["narration"]["alignment"] = alignment.name
+    indices = _product_word_indices(offers, words)
+    if len(indices) != len(offers):
+        return "duration"
+    cue_lead = 0.38 if template == "RetailOffers" else 0.48
+    spec["offerLeadSeconds"] = cue_lead
+    for offer, index in zip(offers, indices):
+        offer["word"] = index
+    last_start = max(lead, words[indices[-1]]["start"] - cue_lead) if len(offers) > 1 or lead else 0
+    offers[-1]["seconds"] = max(2.0, target_end - last_start)
+    return "products"
+
 
 def get_turso_http_url() -> str:
     """Convert libsql:// URL to https://.../v2/pipeline for Turso Hrana HTTP API."""
-    raw_url = os.environ.get("TURSO_DATABASE_URL", "").strip().strip('"').strip("'")
+    raw_url = re.sub(r"\s+", "", os.environ.get("TURSO_DATABASE_URL", "")).strip('"').strip("'")
     if raw_url.startswith("TURSO_DATABASE_URL="):
-        raw_url = raw_url[len("TURSO_DATABASE_URL=") :].strip().strip('"').strip("'")
+        raw_url = raw_url[len("TURSO_DATABASE_URL=") :].strip('"').strip("'")
     if not raw_url:
         raise RuntimeError("TURSO_DATABASE_URL is not configured.")
     if raw_url.startswith("libsql://"):
@@ -209,63 +321,8 @@ class AppHandler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
-        self.wfile.write(raw)
-
-    def do_GET(self) -> None:
-        if self.path == "/api/health":
-            try:
-                execute_turso("SELECT 1")
-                self._send_json(HTTPStatus.OK, {"ok": True, "database": "connected"})
-            except Exception as exc:
-                self._send_json(
-                    HTTPStatus.INTERNAL_SERVER_ERROR,
-                    {"ok": False, "error": str(exc)},
-                )
-            return
-
-        if self.path == "/spots/voices":
-            self._handle_qwen_voices()
-            return
-
-        job_match = re.fullmatch(r"/spots/voice/([a-f0-9]{32})", self.path)
-        if job_match:
-            self._handle_qwen_job(job_match.group(1))
-            return
-
-        audio_match = re.fullmatch(r"/spots/voice-audio/([a-f0-9]{32}\.wav)", self.path)
-        if audio_match:
-            self._handle_qwen_audio(audio_match.group(1))
-            return
-
-        if self.path == "/api/voices":
-            self._handle_list_voices()
-            return
-
-        voice_audio_match = re.fullmatch(r"/api/voices/(\d+)/audio", self.path)
-        if voice_audio_match:
-            self._handle_voice_audio(int(voice_audio_match.group(1)))
-            return
-
-        if self.path == "/api/folders":
-            self._handle_list_folders()
-            return
-
-        upload_match = re.fullmatch(r"/uploads/([a-zA-Z0-9_-]+)/([a-zA-Z0-9_.-]+\.png)", self.path)
-        if upload_match:
-            self._handle_serve_upload(upload_match.group(1), upload_match.group(2))
-            return
-
-        if self.path == "/":
-            self.path = "/index.html"
-        elif self.path == "/login":
-            self.path = "/login.html"
-        elif self.path == "/studio":
-            self.path = "/studio.html"
-        elif self.path == "/clonar":
-            self.path = "/clonar.html"
-        elif self.path == "/imagens":
-            self.path = "/imagens.html"
-        super().do_GET()
+        if self.command != "HEAD":
+            self.wfile.write(raw)
 
     def _read_json_body(self, max_bytes: int = 16_384) -> dict[str, Any] | None:
         try:
@@ -279,8 +336,11 @@ class AppHandler(SimpleHTTPRequestHandler):
             return None
 
         try:
-            return json.loads(self.rfile.read(length).decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+            data = json.loads(self.rfile.read(length).decode("utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("Esperado um objeto JSON.")
+            return data
+        except ValueError:
             self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "JSON inválido."})
             return None
 
@@ -308,14 +368,32 @@ class AppHandler(SimpleHTTPRequestHandler):
         }
 
     def do_POST(self) -> None:
-        if self.path == "/api/cadastros":
+        if self.path == "/api/flyer-themes":
+            self._handle_flyer_upload()
+        elif urlsplit(self.path).path == "/api/themes":
+            self._handle_theme_upload()
+        elif match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/render-preview", self.path):
+            self._handle_theme_render_preview(match.group(1))
+        elif urlsplit(self.path).path == "/api/soundtracks":
+            self._handle_soundtrack_upload()
+        elif self.path == "/api/theme-categories":
+            self._handle_theme_category()
+        elif self.path == "/api/cadastros":
             self._handle_create_cadastro()
         elif self.path == "/api/auth/request-otp":
             self._handle_request_otp()
         elif self.path == "/api/auth/verify-otp":
             self._handle_verify_otp()
+        elif self.path == "/api/audio/script":
+            self._handle_generate_script()
+        elif self.path == "/api/audio/advertising-script":
+            self._handle_advertising_script()
         elif self.path == "/api/audio/generate":
             self._handle_generate_audio()
+        elif self.path == "/api/video/image":
+            self._handle_video_image()
+        elif self.path == "/api/video/generate":
+            self._handle_video_generate()
         elif self.path == "/spots/voice":
             self._handle_qwen_speak()
         elif self.path == "/api/voices/clone":
@@ -332,6 +410,12 @@ class AppHandler(SimpleHTTPRequestHandler):
             self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Rota não encontrada."})
 
     def do_DELETE(self) -> None:
+        if match := re.fullmatch(r"/api/theme-categories/([a-f0-9]{32})", self.path):
+            self._send_theme_catalog(lambda: theme_packages.delete_category(THEMES_DIR, match.group(1)))
+            return
+        if match := re.fullmatch(r"/api/themes/([a-f0-9]{32})", self.path):
+            self._handle_theme_delete(match.group(1))
+            return
         match = re.fullmatch(r"/api/voices/(\d+)", self.path)
         if match:
             self._handle_delete_voice(int(match.group(1)))
@@ -345,6 +429,131 @@ class AppHandler(SimpleHTTPRequestHandler):
             self._handle_delete_folder(folder_del.group(1))
             return
         self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Rota não encontrada."})
+
+    def do_PUT(self) -> None:
+        if match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/adjustments", self.path):
+            self._handle_theme_adjustments(match.group(1), write=True)
+        elif match := re.fullmatch(r"/api/theme-categories/([a-f0-9]{32})", self.path):
+            self._handle_theme_category(match.group(1))
+        elif match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/categories", self.path):
+            data = self._read_json_body()
+            if data is None:
+                return
+            ids = data.get("categoryIds") if isinstance(data, dict) else None
+            self._send_theme_catalog(lambda: theme_packages.set_categories(THEMES_DIR, match.group(1), ids))
+        else:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Rota não encontrada."})
+
+    def do_GET(self) -> None:
+        if self.path == "/api/flyer-themes":
+            self._send_json(HTTPStatus.OK, flyer_packages.list_models(FLYER_THEMES_DIR))
+            return
+        if match := re.fullmatch(r"/api/flyer-themes/([a-f0-9]{32})(?:/assets/(fundo|selo|miniatura))?", self.path):
+            self._handle_flyer_model(match.group(1), match.group(2))
+            return
+        if self.path == "/api/soundtracks":
+            try:
+                self._send_json(HTTPStatus.OK, soundtracks.list_tracks(SOUNDTRACKS_DIR))
+            except OSError:
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Não foi possível carregar as trilhas."})
+            return
+        if match := re.fullmatch(r"/api/soundtracks/([a-f0-9]{32})/audio", self.path):
+            self._handle_soundtrack_audio(match.group(1))
+            return
+        if self.path == "/api/themes":
+            self._send_theme_catalog()
+            return
+        if match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/adjustments", self.path):
+            self._handle_theme_adjustments(match.group(1))
+            return
+        if self.path in {"/theme-live.js", "/api/themes/preview-product"}:
+            self._handle_live_theme_resource()
+            return
+        if match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/assets/([a-zA-Z0-9-]+)", urlsplit(self.path).path):
+            version = parse_qs(urlsplit(self.path).query).get("file", [None])[0]
+            self._handle_live_theme_resource(match.group(1), match.group(2), version)
+            return
+        if match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/preview", self.path):
+            self._handle_theme_preview(match.group(1))
+            return
+        if self.path.startswith("/api/video/status/"):
+            self._handle_video_status(self.path.rsplit("/", 1)[-1])
+            return
+        if self.path.startswith("/api/video/download/"):
+            self._handle_video_download(self.path.rsplit("/", 1)[-1])
+            return
+        if self.path.startswith("/api/products/search-images"):
+            query = parse_qs(urlsplit(self.path).query).get("query", [""])[0]
+            self._handle_product_image_search(query)
+            return
+
+        if self.path == "/api/health":
+            try:
+                execute_turso("SELECT 1")
+                result = {"ok": True, "database": "connected"}
+                if not ON_VERCEL:
+                    result.update(videoOutputDir=str(VIDEO_OUTPUT_DIR), renderTempDir=str(RENDER_TEMP_DIR))
+                self._send_json(HTTPStatus.OK, result)
+            except Exception as exc:
+                message = "Banco indisponível." if ON_VERCEL else str(exc)
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": message})
+            return
+
+        if self.path == "/spots/voices":
+            self._handle_qwen_voices()
+            return
+
+        if match := re.fullmatch(r"/spots/voices/([a-f0-9]{32})/preview", self.path):
+            self._handle_qwen_audio(f"/media/{match.group(1)}/reference.wav", "Amostra de voz indisponível.")
+            return
+
+        job_match = re.fullmatch(r"/spots/voice/([a-f0-9]{32})", self.path)
+        if job_match:
+            self._handle_qwen_job(job_match.group(1))
+            return
+
+        audio_match = re.fullmatch(r"/spots/voice-audio/([a-f0-9]{32}\.wav)", self.path)
+        if audio_match:
+            self._handle_qwen_audio(f"/outputs/{audio_match.group(1)}")
+            return
+
+        if self.path == "/api/voices":
+            self._handle_list_voices()
+            return
+
+        voice_audio_match = re.fullmatch(r"/api/voices/(\d+)/audio", self.path)
+        if voice_audio_match:
+            self._handle_voice_audio(int(voice_audio_match.group(1)))
+            return
+
+        if self.path == "/api/folders":
+            self._handle_list_folders()
+            return
+
+        upload_match = re.fullmatch(r"/uploads/([a-zA-Z0-9_-]+)/([a-zA-Z0-9_.-]+\.png)", self.path)
+        if upload_match:
+            self._handle_serve_upload(upload_match.group(1), upload_match.group(2))
+            return
+
+        if self.path == "/":
+            self.path = "/index.html"
+        elif self.path == "/login":
+            self.path = "/login.html"
+        elif self.path == "/studio":
+            self.path = "/studio.html"
+        elif urlsplit(self.path).path in ("/encarte", "/encarte/"):
+            self.path = "/encarte.html"
+        elif self.path in ("/spot-publicitario", "/spot-publicitario/"):
+            self.path = "/spot-publicitario.html"
+        elif urlsplit(self.path).path in ("/admin/ajustes", "/admin/ajustes/"):
+            self.path = "/ajustes-admin.html"
+        elif self.path in ("/admin/temas", "/admin/temas/"):
+            self.path = "/temas-admin.html"
+        elif self.path == "/clonar":
+            self.path = "/clonar.html"
+        elif self.path == "/imagens":
+            self.path = "/imagens.html"
+        super().do_GET()
 
     def _handle_create_cadastro(self) -> None:
         data = self._read_json_body()
@@ -547,15 +756,979 @@ class AppHandler(SimpleHTTPRequestHandler):
                 {"ok": False, "error": f"Erro ao registrar pedido de áudio: {exc}"},
             )
 
+    @staticmethod
+    def _reelforge_theme(data: dict[str, Any]) -> dict[str, Any]:
+        theme = data.get("theme") if isinstance(data.get("theme"), dict) else {}
+        defaults = {
+            "background": "#071b2a",
+            "surface": "#0d3145",
+            "text": "#fffaf0",
+            "textDim": "#b9d4dc",
+            "accent": "#e30613",
+            "highlight": "#ffd21a",
+            "light": "#fffaf0",
+            "ink": "#071b2a",
+            "display": "Anton",
+            "body": "Inter",
+        }
+        for key in defaults:
+            if isinstance(theme.get(key), str) and theme[key].strip():
+                defaults[key] = theme[key].strip()
+        return defaults
+
+    @classmethod
+    def _build_reelforge_spec(cls, template: str, data: dict[str, Any]) -> dict[str, Any]:
+        theme = cls._reelforge_theme(data)
+        title = str(data.get("title", "Ofertas da semana")).strip()[:160]
+        if len(title) < 3:
+            raise ValueError("Informe um título com pelo menos 3 caracteres.")
+
+        fixed_templates = {
+            "Tema23Alerta", "Tema39Economia", "Tema28Mega", "Operacao58", "Quina52",
+            "Esquenta56", "Tudo53", "Natal57", "Natal59", "SabadaoNatalBomPreco",
+            "SabadaoEconomiaAzul", "CocaFloat", "CocaFloatStudio", "ChatAgendaManicure",
+            "ChatAgendaManicureJulia2",
+        }
+        if template in fixed_templates:
+            # Os componentes antigos desses temas eram composições fechadas, com
+            # produtos e narração hardcoded. Para o Studio, eles funcionam como
+            # estilos editáveis: reaproveitamos a identidade de cores do tema,
+            # mas renderizamos os dados atuais do usuário no pipeline de ofertas.
+            palettes = {
+                "Tema23Alerta": {"background": "#111827", "surface": "#7f1d1d", "accent": "#ef4444", "highlight": "#facc15"},
+                "Tema39Economia": {"background": "#052e65", "surface": "#0877e7", "accent": "#0ea5e9", "highlight": "#ffe331"},
+                "Tema28Mega": {"background": "#41105c", "surface": "#9f1239", "accent": "#e11d48", "highlight": "#facc15"},
+                "Operacao58": {"background": "#080808", "surface": "#7f1d1d", "accent": "#c1121f", "highlight": "#f7c948"},
+                "Quina52": {"background": "#27104d", "surface": "#581c87", "accent": "#7c3aed", "highlight": "#f0abfc"},
+                "Esquenta56": {"background": "#7c2d12", "surface": "#c2410c", "accent": "#f97316", "highlight": "#facc15"},
+                "Tudo53": {"background": "#fff7a8", "surface": "#ffd21a", "accent": "#f59e0b", "highlight": "#341a00", "text": "#341a00", "light": "#341a00", "ink": "#341a00"},
+                "Natal57": {"background": "#14532d", "surface": "#166534", "accent": "#dc2626", "highlight": "#fef3c7"},
+                "Natal59": {"background": "#991b1b", "surface": "#166534", "accent": "#dc2626", "highlight": "#fef3c7"},
+                "SabadaoNatalBomPreco": {"background": "#7f1d1d", "surface": "#991b1b", "accent": "#dc2626", "highlight": "#fbbf24"},
+                "SabadaoEconomiaAzul": {"background": "#082f49", "surface": "#075985", "accent": "#0284c7", "highlight": "#fde047"},
+                "CocaFloat": {"background": "#450a0a", "surface": "#991b1b", "accent": "#dc2626", "highlight": "#f8fafc"},
+                "CocaFloatStudio": {"background": "#18181b", "surface": "#7f1d1d", "accent": "#b91c1c", "highlight": "#f5f5f5"},
+                "ChatAgendaManicure": {"background": "#4a044e", "surface": "#86198f", "accent": "#db2777", "highlight": "#f9a8d4"},
+                "ChatAgendaManicureJulia2": {"background": "#4a044e", "surface": "#86198f", "accent": "#db2777", "highlight": "#f9a8d4"},
+            }
+            styled_data = dict(data)
+            styled_data["theme"] = {**palettes.get(template, {}), **(data.get("theme") or {})}
+            styled_data["design"] = template
+            return cls._build_reelforge_spec("RetailOffers", styled_data)
+
+        if template in OFFER_TEMPLATES:
+            offers = data.get("offers", [])
+            if not isinstance(offers, list) or not offers:
+                raise ValueError("Informe pelo menos um produto para o vídeo.")
+            clean_offers = []
+            for item in offers[:20]:
+                if not isinstance(item, dict):
+                    continue
+                name = str(item.get("name", "")).strip()[:80]
+                price = item.get("price")
+                if not name or price in (None, ""):
+                    continue
+                clean = {
+                    "name": name,
+                    "size": str(item.get("size", "")).strip()[:60],
+                    "price": price,
+                    "unit": str(item.get("unit", "unidade")).strip()[:30],
+                }
+                if item.get("imageData"):
+                    clean["imageData"] = str(item["imageData"])
+                if item.get("was") not in (None, ""):
+                    clean["was"] = item["was"]
+                if item.get("badge"):
+                    clean["badge"] = str(item["badge"]).strip()[:30]
+                clean_offers.append(clean)
+            if not clean_offers:
+                raise ValueError("Nenhum produto válido foi informado.")
+            spec = {
+                "theme": theme,
+                "store": {"name": str(data.get("brand", "Minha loja")).strip()[:60]},
+                "title": title,
+                "validity": str(data.get("validity", "Oferta por tempo limitado")).strip()[:100],
+                "currency": str(data.get("currency", "R$")).strip()[:5],
+                "badge": str(data.get("badge", "Oferta da semana")).strip()[:40],
+                "secondsPerOffer": 3.2,
+                "bpm": 128,
+                "offers": clean_offers,
+            }
+            if data.get("narrationData"):
+                spec["narrationData"] = str(data["narrationData"])
+                spec["narrationText"] = str(data.get("narrationText", "")).strip()[:8000]
+                spec["narration"] = {"file": "narration.wav"}
+            if data.get("musicData"):
+                spec["musicData"] = str(data["musicData"])
+                spec["music"] = {"file": "music.wav"}
+            if template in VERTICAL_OFFER_TEMPLATES:
+                spec["decimalSeparator"] = ","
+                for field in ("logoData", "badgeData"):
+                    if data.get(field):
+                        spec[field] = str(data[field])
+            if template == "OfertaDoDia":
+                spec["poster"] = {"soundEffects": True}
+                if not data.get("validity"):
+                    spec.pop("validity", None)
+            return spec
+
+        if template == "MotionAd":
+            return {
+                "theme": theme,
+                "locale": "pt-BR",
+                "currency": "R$",
+                "bpm": 112,
+                "beatsPerScene": 4,
+                "scenes": [
+                    {"type": "title", "background": "dark", "kicker": str(data.get("brand", "Minha marca"))[:50], "text": title, "icon": "store", "beats": 5},
+                    {"type": "cross", "background": "accent", "kicker": "Aproveite", "text": str(data.get("subtitle", "Ofertas especiais"))[:120]},
+                    {"type": "end", "title": str(data.get("cta", "Compre agora"))[:100], "subtitle": str(data.get("brand", "Minha marca"))[:60], "cta": "Saiba mais", "name": str(data.get("brand", "Minha marca"))[:60], "icon": "store", "beats": 6},
+                ],
+            }
+
+        if template == "AppShowcase":
+            return {
+                "theme": theme,
+                "app": {"name": str(data.get("brand", "Meu aplicativo")).strip()[:60], "tagline": title},
+                "title": title,
+                "bpm": 128,
+                "shotSeconds": 1.4,
+                "screens": [],
+            }
+
+        raise ValueError("Template ReelForge não suportado.")
+
+    @staticmethod
+    def _reelforge_composition(template: str, video_format: str) -> str:
+        if template in VERTICAL_OFFER_TEMPLATES:
+            if video_format != "9:16":
+                raise ValueError(f"{VERTICAL_OFFER_TEMPLATES[template]} está disponível no formato vertical 9:16.")
+            return template
+        fixed_templates = {
+            "Tema23Alerta", "Tema39Economia", "Tema28Mega", "Operacao58", "Quina52",
+            "Esquenta56", "Tudo53", "Natal57", "Natal59", "SabadaoNatalBomPreco",
+            "SabadaoEconomiaAzul", "CocaFloat", "CocaFloatStudio", "ChatAgendaManicure",
+            "ChatAgendaManicureJulia2",
+        }
+        if template in fixed_templates:
+            suffix = {"9:16": "", "4:5": "4x5", "1:1": "1x1"}.get(video_format)
+            if suffix is None:
+                raise ValueError("Formato inválido. Use 9:16, 4:5 ou 1:1.")
+            return "RetailOffers" + suffix
+        if template not in {"RetailOffers", "MotionAd", "AppShowcase"}:
+            raise ValueError("Escolha um template ReelForge válido.")
+        suffix = {"9:16": "", "4:5": "4x5", "1:1": "1x1"}.get(video_format)
+        if suffix is None:
+            raise ValueError("Formato inválido. Use 9:16, 4:5 ou 1:1.")
+        return template + suffix
+
+    @staticmethod
+    def _run_reelforge_job(job_id: str, spec: dict[str, Any], template: str, video_format: str) -> None:
+        slug = f"masteraudio-{job_id}"
+        public_dir = REELFORGE_REMOTION_DIR / "public" / slug
+        output_path = VIDEO_OUTPUT_DIR / f"{slug}.mp4"
+        try:
+            with VIDEO_JOBS_LOCK:
+                VIDEO_JOBS[job_id].update(status="running", message="Preparando o ReelForge...")
+            if not REELFORGE_REMOTION_DIR.is_dir():
+                raise RuntimeError(f"ReelForge não encontrado em: {REELFORGE_ROOT}")
+            public_dir.mkdir(parents=True, exist_ok=True)
+            VIDEO_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+            RENDER_TEMP_DIR.mkdir(parents=True, exist_ok=True)
+            editable_fixed = {
+                "Tema23Alerta", "Tema39Economia", "Tema28Mega", "Operacao58", "Quina52",
+                "Esquenta56", "Tudo53", "Natal57", "Natal59", "SabadaoNatalBomPreco",
+                "SabadaoEconomiaAzul", "CocaFloat", "CocaFloatStudio", "ChatAgendaManicure",
+                "ChatAgendaManicureJulia2",
+            }
+            render_template = "RetailOffers" if template in editable_fixed else template
+            data_filenames = {**dict.fromkeys(OFFER_TEMPLATES, "offers.json"), "MotionAd": "ad.json", "AppShowcase": "showcase.json"}
+            sync_mode = None
+            if render_template in data_filenames:
+                for filename, content in spec.pop("themeFiles", {}).items():
+                    (public_dir / filename).write_bytes(content)
+                narration_text = spec.pop("narrationText", "")
+                for field, basename, target, key in (
+                    ("logoData", "store-logo", spec.get("store"), "logo"),
+                    ("badgeData", "offer-badge", spec, "badgeImage"),
+                ):
+                    image_data = spec.pop(field, "")
+                    if not image_data or target is None:
+                        continue
+                    mime, _, encoded = image_data.partition(",")
+                    extension = {"data:image/png;base64": "png", "data:image/jpeg;base64": "jpg", "data:image/webp;base64": "webp"}.get(mime)
+                    if not extension or not encoded:
+                        raise ValueError("Envie a logo e o selo em PNG, JPG ou WebP.")
+                    filename = f"{basename}.{extension}"
+                    (public_dir / filename).write_bytes(base64.b64decode(encoded, validate=True))
+                    target[key] = filename
+                for audio_key, audio_name in (("narrationData", "narration.wav"), ("musicData", "music.wav")):
+                    audio_data = str(spec.pop(audio_key, ""))
+                    if audio_data.startswith("data:") and "," in audio_data:
+                        (public_dir / audio_name).write_bytes(base64.b64decode(audio_data.split(",", 1)[1]))
+                if soundtrack := spec.pop("soundtrackBytes", None):
+                    (public_dir / "music.mp3").write_bytes(soundtrack)
+                narration_path = public_dir / "narration.wav"
+                narration_duration = 0.0
+                if narration_path.is_file():
+                    try:
+                        with wave.open(str(narration_path), "rb") as wav:
+                            narration_duration = wav.getnframes() / max(1, wav.getframerate())
+                    except (wave.Error, OSError):
+                        narration_duration = 0.0
+                spec["narrationDurationSeconds"] = narration_duration
+                if narration_duration > 0 and render_template in OFFER_TEMPLATES:
+                    with VIDEO_JOBS_LOCK:
+                        VIDEO_JOBS[job_id]["message"] = "Sincronizando as ofertas com a narração..."
+                    sync_mode = _sync_offer_narration(spec, narration_path, narration_text, narration_duration, render_template)
+                for index, offer in enumerate(spec.get("offers", [])):
+                    image_data = str(offer.pop("imageData", ""))
+                    if image_data.startswith("data:image/") and "," in image_data:
+                        raw_image = base64.b64decode(image_data.split(",", 1)[1])
+                        image_name = f"product-{index + 1}.png"
+                        (public_dir / image_name).write_bytes(raw_image)
+                        offer["image"] = image_name
+                (public_dir / data_filenames[render_template]).write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
+            project_node = REELFORGE_ROOT / ".tools" / "node" / "node.exe"
+            node_bin = str(project_node) if project_node.is_file() else shutil.which("node")
+            remotion_cli = REELFORGE_REMOTION_DIR / "node_modules" / "@remotion" / "cli" / "remotion-cli.js"
+            if not node_bin or not remotion_cli.is_file():
+                raise RuntimeError("Node.js ou Remotion não foi encontrado. Verifique a instalação do ReelForge.")
+            cmd = [
+                node_bin, str(remotion_cli), "render", "src/index.ts",
+                AppHandler._reelforge_composition(template, video_format), str(output_path),
+                "--props", json.dumps({"slug": slug, "format": video_format}, ensure_ascii=False),
+                "--concurrency", "2",
+            ]
+            with VIDEO_JOBS_LOCK:
+                VIDEO_JOBS[job_id]["message"] = "Renderizando o vídeo no ReelForge..."
+            render_env = os.environ.copy()
+            render_env["TEMP"] = str(RENDER_TEMP_DIR)
+            render_env["TMP"] = str(RENDER_TEMP_DIR)
+            render_env["TMPDIR"] = str(RENDER_TEMP_DIR)
+            result = subprocess.run(cmd, cwd=REELFORGE_REMOTION_DIR, env=render_env, capture_output=True, text=True, timeout=1800)
+            if result.returncode != 0:
+                detail = (result.stderr or result.stdout or "Erro desconhecido").strip()[-2000:]
+                raise RuntimeError(detail)
+            if not output_path.is_file():
+                raise RuntimeError("O ReelForge terminou sem gerar o arquivo MP4.")
+            with VIDEO_JOBS_LOCK:
+                VIDEO_JOBS[job_id].update(status="done", message="Vídeo gerado com sucesso.", output=str(output_path), syncMode=sync_mode)
+        except Exception as exc:
+            with VIDEO_JOBS_LOCK:
+                VIDEO_JOBS[job_id].update(status="error", message=str(exc))
+
+    def _send_theme_catalog(self, change=None, status=HTTPStatus.OK) -> None:
+        try:
+            if change:
+                change()
+            result = theme_packages.catalog_for_ui(THEMES_DIR)
+        except FileNotFoundError as exc:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+            return
+        except ValueError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        except OSError as exc:
+            print(f"[Temas] Falha no catálogo: {exc}")
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Não foi possível acessar o catálogo de temas."})
+            return
+        self._send_json(status, result)
+
+    def _handle_theme_category(self, category_id=None) -> None:
+        data = self._read_json_body()
+        if data is None:
+            return
+        name = data.get("name") if isinstance(data, dict) else None
+        status = HTTPStatus.OK if category_id else HTTPStatus.CREATED
+        self._send_theme_catalog(lambda: theme_packages.save_category(THEMES_DIR, name, category_id), status)
+
+    def _handle_soundtrack_upload(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= soundtracks.MAX_UPLOAD:
+                raise ValueError("Envie uma trilha de até 40 MB.")
+            query = parse_qs(urlsplit(self.path).query)
+            filename = query.get("filename", [""])[0]
+            bundled = sorted((REELFORGE_ROOT / ".tools" / "ffmpeg").glob("*/bin/ffmpeg.exe"))
+            ffmpeg = shutil.which("ffmpeg") or (str(bundled[-1]) if bundled else None)
+            ffprobe = shutil.which("ffprobe") or (str(Path(ffmpeg).with_name("ffprobe.exe")) if ffmpeg else None)
+            if not ffmpeg or not ffprobe or not Path(ffprobe).is_file():
+                self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "FFmpeg e FFprobe são necessários para importar a trilha."})
+                return
+            content = self.rfile.read(length)
+            if len(content) != length:
+                raise ValueError("O envio do arquivo foi interrompido.")
+            track = soundtracks.save_track(SOUNDTRACKS_DIR, filename, content, ffmpeg, ffprobe)
+        except ValueError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        except OSError:
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Não foi possível salvar a trilha sonora."})
+            return
+        self._send_json(HTTPStatus.CREATED, track)
+
+    def _handle_soundtrack_audio(self, track_id: str) -> None:
+        try:
+            source = soundtracks.track_path(SOUNDTRACKS_DIR, track_id)
+            with source.open("rb") as audio:
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "audio/mpeg")
+                self.send_header("Content-Length", str(os.fstat(audio.fileno()).st_size))
+                self.end_headers()
+                shutil.copyfileobj(audio, self.wfile)
+        except FileNotFoundError:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Trilha sonora não encontrada."})
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+
+    def _handle_flyer_upload(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= theme_packages.MAX_UPLOAD:
+                raise ValueError("Envie um ZIP de até 20 MB.")
+            payload = self.rfile.read(length)
+            if len(payload) != length:
+                raise ValueError("O ZIP chegou incompleto. Envie o arquivo novamente.")
+            model = flyer_packages.import_model(FLYER_THEMES_DIR, payload)
+        except ValueError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        except OSError:
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Não foi possível salvar o modelo de encarte."})
+        else:
+            self._send_json(HTTPStatus.CREATED, model)
+
+    def _handle_flyer_model(self, model_id: str, slot: str | None) -> None:
+        try:
+            if slot is None:
+                self._send_json(HTTPStatus.OK, flyer_packages.details(FLYER_THEMES_DIR, model_id))
+                return
+            body, mime = flyer_packages.read_asset(FLYER_THEMES_DIR, model_id, slot)
+        except (OSError, ValueError, KeyError):
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Modelo ou imagem do encarte não encontrado."})
+            return
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "public, max-age=86400, immutable")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+
+    def _handle_theme_upload(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= theme_packages.MAX_UPLOAD:
+                raise ValueError("Envie um ZIP de até 20 MB.")
+            query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+            animation = query.get("animation", [theme_packages.DEFAULT_ANIMATION])[0]
+            category_id = query.get("category", [""])[0]
+            theme = theme_packages.import_theme(THEMES_DIR, self.rfile.read(length), animation, category_id=category_id)
+        except ValueError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        except OSError as exc:
+            print(f"[Temas] Falha ao salvar o pacote: {exc}")
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Não foi possível salvar o tema."})
+            return
+        self._send_json(HTTPStatus.CREATED, theme_packages.public_theme(theme))
+
+    def _handle_theme_adjustments(self, theme_id: str, write: bool = False) -> None:
+        try:
+            if write:
+                data = self._read_json_body(max_bytes=32_768)
+                if data is None:
+                    return
+                result = theme_packages.save_adjustments(THEMES_DIR, theme_id, data.get("settings"), data.get("revision"))
+            else:
+                result = theme_packages.editable_theme(THEMES_DIR, theme_id)
+                defaults_file = REELFORGE_REMOTION_DIR / "src" / "videos" / "acougue" / "theme-defaults.json"
+                result["defaults"] = json.loads(defaults_file.read_text(encoding="utf-8"))
+                if result.get("l1Layers"):
+                    import l1_layers
+
+                    result["defaults"]["layout"].update(l1_layers.SCENE_LAYOUT)
+                    result["defaults"]["layout"].update({
+                        key: layer["box"] for key, layer in result["l1Layers"].items()
+                        if key in l1_layers.ADJUSTABLE
+                    })
+                result["limits"] = theme_packages.LAYOUT_LIMITS
+        except theme_packages.ThemeRevisionConflict as exc:
+            self._send_json(HTTPStatus.CONFLICT, {"error": str(exc)})
+            return
+        except FileNotFoundError as exc:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Tema ou configuração padrão indisponível."})
+            return
+        except ValueError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        except OSError:
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Não foi possível acessar os ajustes do tema."})
+            return
+        self._send_json(HTTPStatus.OK, result)
+
+    def _handle_theme_render_preview(self, theme_id: str) -> None:
+        data = self._read_json_body(max_bytes=9 * 1024 * 1024)
+        if data is None:
+            return
+        if not THEME_PREVIEW_SLOT.acquire(blocking=False):
+            self._send_json(HTTPStatus.CONFLICT, {"error": "Outra prévia está sendo renderizada. Tente novamente em instantes."})
+            return
+        try:
+            from theme_preview import render_theme_preview
+
+            product = data.get("product")
+            if not isinstance(product, dict):
+                raise ValueError("Informe os dados de um produto de teste.")
+            spec = self._build_reelforge_spec("Acougue", {"brand": data.get("brand") or "Minha loja", "offers": [product]})
+            skin, assets = theme_packages.snapshot_for_render(THEMES_DIR, theme_id, adjustments=data.get("settings"))
+            spec["visualTheme"] = skin
+            preview = render_theme_preview(
+                REELFORGE_ROOT, RENDER_TEMP_DIR, spec, assets, data.get("photo"), data.get("useSample") is True,
+            )
+        except FileNotFoundError:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Tema ou arquivo de prévia indisponível."})
+            return
+        except (ValueError, TypeError) as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        except subprocess.TimeoutExpired:
+            self._send_json(HTTPStatus.GATEWAY_TIMEOUT, {"error": "A prévia demorou para renderizar. Tente novamente."})
+            return
+        except (OSError, RuntimeError) as exc:
+            print(f"[Ajustes] {exc}")
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Não foi possível renderizar a prévia."})
+            return
+        finally:
+            THEME_PREVIEW_SLOT.release()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(preview)))
+        self.end_headers()
+        try:
+            self.wfile.write(preview)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+
+    def _handle_live_theme_resource(self, theme_id: str | None = None, layer: str | None = None,
+                                    version: str | None = None) -> None:
+        from theme_preview import sample_photo, theme_editor_bundle
+
+        try:
+            if theme_id:
+                body, mime = theme_packages.read_art(THEMES_DIR, theme_id, layer, version)
+            elif self.path == "/theme-live.js":
+                body, mime = theme_editor_bundle(REELFORGE_ROOT), "text/javascript; charset=utf-8"
+            else:
+                body, mime = sample_photo(REELFORGE_ROOT).read_bytes(), "image/png"
+        except (FileNotFoundError, ValueError, KeyError):
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Arquivo da prévia indisponível."})
+            return
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            print(f"[Ajustes] {exc}")
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Não foi possível abrir a prévia interativa."})
+            return
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", mime)
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+
+    def _handle_theme_preview(self, theme_id: str) -> None:
+        try:
+            theme = theme_packages.get_theme(THEMES_DIR, theme_id)
+            if not theme.get("preview"):
+                raise FileNotFoundError
+            name, mime = theme["preview"]
+            body = (THEMES_DIR / theme_id / name).read_bytes()
+        except (OSError, ValueError, KeyError):
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Prévia não encontrada."})
+            return
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _handle_theme_delete(self, theme_id: str) -> None:
+        try:
+            theme_packages.delete_theme(THEMES_DIR, theme_id)
+        except FileNotFoundError:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Tema importado não encontrado."})
+            return
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"[Temas] Falha ao excluir o pacote: {exc}")
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Não foi possível excluir o tema."})
+            return
+        self._send_json(HTTPStatus.OK, {"ok": True})
+
+    def _handle_video_generate(self) -> None:
+        data = self._read_json_body(max_bytes=64 * 1024 * 1024)
+        if data is None:
+            return
+        try:
+            template = str(data.get("template", "RetailOffers")).strip()
+            theme_id = str(data.get("themeId") or "").strip()
+            if theme_id:
+                template = "Acougue"
+            video_format = str(data.get("format", "9:16")).strip()
+            spec = self._build_reelforge_spec(template, data)
+            self._reelforge_composition(template, video_format)
+            if theme_id:
+                skin, files = theme_packages.snapshot_for_render(THEMES_DIR, theme_id)
+                spec.update(visualTheme=skin, themeFiles=files, soundEffects=skin["soundEffects"])
+        except FileNotFoundError:
+            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Tema importado não encontrado."})
+            return
+        except (ValueError, TypeError) as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+            return
+        except OSError as exc:
+            print(f"[Temas] Falha ao preparar o render: {exc}")
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": "Não foi possível preparar o tema."})
+            return
+
+        if data.get("soundtrackId"):
+            try:
+                source = soundtracks.track_path(SOUNDTRACKS_DIR, str(data["soundtrackId"]))
+                spec["soundtrackBytes"] = source.read_bytes()
+                spec["music"] = {"file": "music.mp3"}
+                spec.pop("musicData", None)
+            except FileNotFoundError:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "A trilha selecionada não está mais disponível."})
+                return
+            except OSError:
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Não foi possível preparar a trilha sonora."})
+                return
+
+        job_id = uuid.uuid4().hex
+        with VIDEO_JOBS_LOCK:
+            VIDEO_JOBS[job_id] = {"status": "queued", "message": "Vídeo na fila do ReelForge."}
+        threading.Thread(target=self._run_reelforge_job, args=(job_id, spec, template, video_format), daemon=True).start()
+        self._send_json(HTTPStatus.ACCEPTED, {"ok": True, "jobId": job_id, "statusUrl": f"/api/video/status/{job_id}"})
+
+    def _handle_video_image(self) -> None:
+        data = self._read_json_body(max_bytes=16 * 1024 * 1024)
+        if data is None:
+            return
+        image_data = str(data.get("imageData", ""))
+        image_url = str(data.get("imageUrl", "")).strip()
+        if image_url:
+            if not image_url.startswith(("https://", "http://")):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "URL de imagem inválida."})
+                return
+            try:
+                req = urllib.request.Request(image_url, headers={"User-Agent": "Mozilla/5.0"})
+                with urllib.request.urlopen(req, timeout=20) as response:
+                    raw = response.read(8 * 1024 * 1024 + 1)
+                if len(raw) > 8 * 1024 * 1024:
+                    raise ValueError("A imagem é grande demais.")
+                image_data = "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_GATEWAY, {"ok": False, "error": f"Não consegui baixar a imagem: {exc}"})
+                return
+        if not image_data.startswith("data:image/") or "," not in image_data:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Imagem inválida."})
+            return
+        try:
+            from PIL import Image
+            from product_cutout import cutout_png
+
+            raw = base64.b64decode(image_data.split(",", 1)[1], validate=True)
+            encoded = base64.b64encode(cutout_png(raw)).decode("ascii")
+        except ImportError as exc:
+            print(f"[Recorte] Dependência indisponível: {exc}")
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "O recorte automático não está disponível no servidor."})
+            return
+        except Image.DecompressionBombError:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Use uma imagem de até 24 megapixels."})
+            return
+        except ValueError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        except OSError as exc:
+            print(f"[Recorte] Falha ao ler a imagem ou o modelo: {exc}")
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Não foi possível processar a foto. Confira o arquivo e tente novamente."})
+            return
+        except Exception as exc:
+            print(f"[Recorte] Falha no modelo: {exc}")
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "O recorte automático falhou. Tente novamente."})
+            return
+        self._send_json(HTTPStatus.OK, {"ok": True, "imageData": f"data:image/png;base64,{encoded}"})
+
+    def _handle_product_image_search(self, query: str) -> None:
+        query = query.strip()[:120]
+        if len(query) < 2:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Informe o nome do produto para pesquisar."})
+            return
+        try:
+            from product_image_search import search_white_product_images
+
+            results = search_white_product_images(query)
+        except ImportError as exc:
+            print(f"[Bing Imagens] Dependência indisponível: {exc}")
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "O buscador de imagens não está disponível no servidor."})
+            return
+        except Exception as exc:
+            print(f"[Bing Imagens] Falha na busca: {exc}")
+            self._send_json(HTTPStatus.BAD_GATEWAY, {"error": "Não foi possível consultar o Bing Imagens agora. Tente novamente."})
+            return
+        self._send_json(HTTPStatus.OK, {"ok": True, "results": results, "source": "Bing Imagens"})
+
+    def _handle_video_status(self, job_id: str) -> None:
+        with VIDEO_JOBS_LOCK:
+            job = VIDEO_JOBS.get(job_id)
+            if job is None:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Vídeo não encontrado."})
+                return
+            result = {"ok": True, "jobId": job_id, "status": job["status"], "message": job.get("message", "")}
+            if job["status"] == "done":
+                result["downloadUrl"] = f"/api/video/download/{job_id}"
+                result["syncMode"] = job.get("syncMode")
+        self._send_json(HTTPStatus.OK, result)
+
+    def _handle_video_download(self, job_id: str) -> None:
+        with VIDEO_JOBS_LOCK:
+            job = VIDEO_JOBS.get(job_id)
+            output = Path(job.get("output", "")) if job and job.get("status") == "done" else None
+        if output is None or not output.is_file() or output.parent.resolve() != VIDEO_OUTPUT_DIR.resolve():
+            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Vídeo ainda não está disponível."})
+            return
+        body = output.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Content-Disposition", f'attachment; filename="{output.name}"')
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _handle_generate_script(self) -> None:
+        if self.headers.get_content_type() != "application/json":
+            self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Envie os dados em JSON."})
+            return
+
+        data = self._read_json_body(max_bytes=32_768)
+        if data is None:
+            return
+
+        def field(source: dict, key: str, limit: int) -> str:
+            value = source.get(key, "")
+            if not isinstance(value, str) or len(value) > limit:
+                raise ValueError("Confira o tamanho dos campos da locução.")
+            return value.strip()
+
+        try:
+            brief = field(data, "brief", 3000)
+            offers = data.get("offers", [])
+            if not isinstance(offers, list) or len(offers) > 20:
+                raise ValueError("Use até 20 produtos por locução.")
+            kind = field(data, "kind", 30) or "auto"
+            duration = data.get("duration", 30)
+            if kind not in NARRATION_TYPES or type(duration) is not int or not 5 <= duration <= 180:
+                raise ValueError("Escolha o tipo de vinheta e uma duração entre 5 e 180 segundos.")
+            context = {
+                "tipo": kind,
+                "duracao_alvo_em_segundos": duration,
+                "validade": field(data, "validity", 160),
+                "condicoes": field(data, "conditions", 300),
+                "loja": field(data, "brand", 60),
+                "titulo": field(data, "title", 160),
+                "estilo": field(data, "tone", 60),
+                "orientacoes": brief,
+                "produtos": [],
+            }
+            for offer in offers:
+                if not isinstance(offer, dict):
+                    raise ValueError("Confira os dados dos produtos.")
+                name = field(offer, "name", 80)
+                price = field(offer, "price", 30)
+                if not name or not re.fullmatch(r"\d+(?:\.\d{3})*,\d{2}", price):
+                    raise ValueError("Informe nome e preço válidos para cada produto.")
+                size = field(offer, "size", 40)
+                unit = field(offer, "unit", 12)
+                if re.fullmatch(r"\d+(?:[.,]\d+)?\s*(?:kg|g|l|ml|un\.?|unidades?)", unit, re.IGNORECASE):
+                    size, unit = size or unit, ""
+                context["produtos"].append({
+                    "nome": name,
+                    "preco_em_reais": price,
+                    "peso_ou_quantidade_da_embalagem": size,
+                    "unidade_do_preco": unit,
+                })
+            if not context["produtos"] and len(brief) < 5:
+                raise ValueError("Descreva a campanha ou adicione um produto com nome e preço.")
+        except ValueError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        self._generate_script_with_skill(RETAIL_NARRATION_SKILL, context, (
+            "\n\n## Integração com o MasterAudio\n"
+            "Siga a skill para escrever a vinheta. Em tipo auto, identifique o tipo pelos dados. "
+            "Os campos explícitos de produtos, validade e condições prevalecem sobre o briefing. "
+            "O tipo oferta do dia é um formato e não autoriza dizer hoje, agora, último dia ou inferir datas. "
+            "Mencione setor, corredor e local de retirada apenas se informados. "
+            "Use o estilo selecionado, respeitando o tom calmo da skill para avisos. "
+            "Se a duração não comportar todos os produtos e condições, preserve os dados e estime a duração real. "
+            "Nas ofertas com cards, cite cada produto na ordem dos cards e comece sua frase com seu nome completo, "
+            "sem trocar marca ou palavras do nome, para sincronizar o vídeo. "
+            "O peso ou a quantidade da embalagem descreve o item. Se houver embalagem de um quilo por cinco reais, "
+            "diga 'embalagem de um quilo, cinco reais'. Só diga 'o quilo', 'por quilo', 'o litro' ou 'por unidade' "
+            "quando unidade_do_preco indicar essa forma de venda para o produto específico. "
+            "Quando a unidade do preço estiver vazia, diga o preço sem acrescentar uma unidade de venda. "
+            "Use title para tipo e duração estimada, direction para direção de voz e text só para o texto falado "
+            "em até 4.000 caracteres, sem título, aspas, markdown ou marcação de cena. "
+            "Em review, liste preços em algarismos, validade e condições fornecidas, além de sugestões de pronúncia quando úteis. "
+            "Quando faltarem dados essenciais, reúna as perguntas em pending e deixe text vazio. "
+            "Omita validade e condições opcionais ausentes também em review. "
+            "Em oferta relâmpago sem prazo ou sem local de retirada, pergunte apenas pelos campos essenciais ausentes, uma vez por campo. "
+            "Se houver oferta de bebida alcoólica, como cerveja, vinho ou destilado, marque alcohol como true. "
+            "O MasterAudio acrescenta o aviso obrigatório no final após a geração, então não inclua esse aviso no campo text. "
+            "Só use campos como [PREÇO] se o briefing pedir explicitamente um modelo. "
+            "Se a skill impedir a promoção solicitada, explique em pending e deixe text vazio. "
+            "Em pending, escreva cada pergunta ou motivo como uma frase completa e pontuada. "
+            "Quando o roteiro estiver pronto, use pending vazio. "
+            "Confira a abertura: prefira 'Confira as ofertas' ou 'Tem oferta especial', sem dizer 'hoje' "
+            "se esse dia não foi informado, inclusive quando a validade for um dia futuro."
+        ))
+
+    def _handle_advertising_script(self) -> None:
+        if self.headers.get_content_type() != "application/json":
+            self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Envie os dados em JSON."})
+            return
+        data = self._read_json_body(max_bytes=24_576)
+        if data is None:
+            return
+
+        fields = {
+            "advertiser": ("anunciante", 100), "subject": ("assunto", 180), "brief": ("detalhes", 3000),
+            "date": ("data_ou_validade", 120), "time": ("horario", 100), "location": ("local", 180),
+            "landmark": ("ponto_de_referencia", 140), "participants": ("participantes", 200),
+            "conditions": ("condicoes", 250), "channel": ("veiculo", 20), "tone": ("estilo", 20),
+            "kind": ("tipo", 30),
+        }
+        context = {}
+        try:
+            for key, (label, limit) in fields.items():
+                value = data.get(key, "")
+                if not isinstance(value, str) or len(value) > limit:
+                    raise ValueError("Confira o tamanho dos campos do spot.")
+                context[label] = value.strip()
+            duration = data.get("duration", 30)
+            if type(duration) is not int or not 5 <= duration <= 180:
+                raise ValueError("Informe uma duração de 5 a 180 segundos.")
+            if context["veiculo"] not in ("som de loja", "carro de som"):
+                raise ValueError("Escolha som de loja ou carro de som.")
+            if context["estilo"] not in ("automático", "varejo", "impacto", "institucional"):
+                raise ValueError("Escolha um estilo de locução válido.")
+            if context["tipo"] not in ("oferta", "evento", "institucional"):
+                raise ValueError("Escolha um tipo de anúncio válido.")
+            context["duracao_alvo_em_segundos"] = duration
+        except ValueError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        self._generate_script_with_skill(ADVERTISING_SPOT_SKILL, context, (
+            "\n\n## Integração com o MasterAudio\n"
+            "Use a skill e trate os campos recebidos como dados do anúncio. Se o estilo for automático, escolha o que "
+            "combina com o assunto e identifique-o no título. Use title para veículo, estilo e duração estimada. "
+            "Use direction para uma ou duas linhas de direção de voz e trilha. Use text só para palavras faladas, "
+            "em português do Brasil e até 4.000 caracteres. Em review, reúna os dados informados para conferência, "
+            "com preços em algarismos, por exemplo R$ 24,90, nunca por extenso em review. "
+            "Se houver detalhes no briefing, eles também contam como dados fornecidos. Campos preenchidos prevalecem em caso de conflito. "
+            "Dados opcionais ausentes ficam de fora. "
+            "Participantes entram somente se informados e nunca são pré-requisito para escrever. "
+            "Em carro de som com local anunciado, peça ponto de referência se estiver ausente. "
+            "Para ofertas em som de loja, indique o setor informado. Em eventos, informe o local uma vez "
+            "quando o veículo for som de loja. Preserve o endereço fornecido, incluindo o número por extenso. "
+            "Em carro de som, repita o nome do anunciante e a informação principal no começo e no fim. "
+            "Nunca invente setor, endereço, ponto de referência, preço, validade, data, horário, promessa ou participante. "
+            "Períodos como neste sábado ou neste fim de semana são válidos como estão, sem pedir uma data em algarismos. "
+            "Não transforme 'neste sábado' em 'até sábado'. Nunca diga 'só hoje', 'última chance', 'antes que acabe' "
+            "ou adicione qualificações ou restrições sobre o produto sem que esses dados tenham sido informados. "
+            "Conclua com um convite simples adequado ao veículo. "
+            "Se faltarem dados essenciais, escreva todas as perguntas em pending, uma vez por dado, e deixe text vazio. "
+            "Use campos como [DATA] somente quando o usuário pedir expressamente um modelo. "
+            "Se o roteiro estiver completo, use pending vazio. Para oferta de bebida alcoólica, marque alcohol como true. "
+            "O sistema acrescenta o aviso obrigatório ao texto, então não o repita. "
+            "O aviso administrativo sobre conferir regras de carro de som é exibido na interface, fora do texto falado."
+        ))
+
+    @staticmethod
+    def _unconfirmed_spot_claim(context: dict[str, Any], speech: str) -> str | None:
+        supplied = " ".join(_speech_tokens(" ".join(value for value in context.values() if isinstance(value, str))))
+        spoken = " ".join(_speech_tokens(speech))
+        for pattern, label in (
+            (r"\bhoje\b", "hoje"),
+            (r"\b(?:antes que acabe|enquanto durarem os estoques|ultimas unidades|estoque limitado)\b", "estoque limitado"),
+            (r"\b(?:so ate|somente ate|valida ate|valido ate)\b", "prazo com data de término"),
+        ):
+            if re.search(pattern, spoken) and not re.search(pattern, supplied):
+                if label == "prazo com data de término" and "ate" in _speech_tokens(context.get("data_ou_validade", "")):
+                    continue
+                return label
+        return None
+
+    def _generate_script_with_skill(self, skill_path: Path, context: dict[str, Any], instructions: str) -> None:
+        key = os.environ.get("GROQ_API_KEY", "").strip()
+        if not key:
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {
+                "error": "Configure GROQ_API_KEY no servidor MasterAudio para gerar o roteiro com IA.",
+            })
+            return
+
+        try:
+            skill = skill_path.read_text(encoding="utf-8-sig")
+        except OSError:
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "A skill de locução não está disponível no servidor."})
+            return
+
+        properties = {
+            "title": {"type": "string"},
+            "direction": {"type": "string"},
+            "text": {"type": "string"},
+            "review": {"type": "array", "items": {"type": "string"}},
+            "pending": {"type": "array", "items": {"type": "string"}},
+            "alcohol": {"type": "boolean"},
+        }
+        properties["pronunciation"] = {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"written": {"type": "string"}, "spoken": {"type": "string"}},
+                "required": ["written", "spoken"],
+                "additionalProperties": False,
+            },
+        }
+        instructions += (
+            "\n\n## Pronúncia para o Qwen\n"
+            "No campo pronunciation, indique apenas as palavras que precisam de outra grafia para o Qwen. "
+            "Cada item deve ter written com a palavra em text e spoken com sua grafia de apoio fonético. "
+            "Use a grafia normal em text e em review. Não altere conteúdo, nomes, valores ou sentido em pronunciation. "
+        )
+        payload = {
+            "model": "openai/gpt-oss-120b",
+            "reasoning_effort": "medium",
+            "temperature": 0.2,
+            "include_reasoning": False,
+            "max_completion_tokens": 4000,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "masteraudio_script",
+                    "strict": True,
+                    "schema": {
+                        "type": "object", "properties": properties, "required": list(properties),
+                        "additionalProperties": False,
+                    },
+                },
+            },
+            "messages": [
+                {"role": "system", "content": skill + instructions},
+                {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
+            ],
+        }
+        try:
+            for attempt in range(2):
+                request = urllib.request.Request(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                    headers={
+                        "Authorization": f"Bearer {key}",
+                        "Content-Type": "application/json",
+                        "User-Agent": "MasterAudio/1.0",
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(request, timeout=40) as response:
+                    choice = json.load(response)["choices"][0]
+                if choice.get("finish_reason") != "stop":
+                    raise ValueError("Roteiro incompleto.")
+                result = json.loads(choice["message"]["content"])
+                conflict = (
+                    self._unconfirmed_spot_claim(context, result["text"])
+                    if skill_path == ADVERTISING_SPOT_SKILL and not result["pending"] else None
+                )
+                if not conflict:
+                    break
+                if attempt == 1:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {
+                        "error": "A IA acrescentou uma condição que não foi informada. Gere o roteiro novamente.",
+                    })
+                    return
+                payload["messages"][0]["content"] += (
+                    f" A tentativa anterior incluiu {conflict} sem base nos dados. "
+                    "Remova a afirmação extra e aproveite o restante da locução quando estiver correto. "
+                    "Reproduza períodos relativos fornecidos, como neste sábado, sem exigir uma data exata ou converter em um prazo."
+                )
+            if result["pending"]:
+                pending = [item.strip() for item in result["pending"] if item.strip()]
+                message = " ".join(item if item.endswith((".", "?", "!")) else item + "." for item in pending)
+                self._send_json(HTTPStatus.UNPROCESSABLE_ENTITY, {
+                    "error": message or "Confira os dados necessários para a vinheta.",
+                })
+                return
+            result["text"] = result["text"].strip()
+            spellings = {spoken: written for written, spoken in RETAIL_PRONUNCIATION.items() if " " not in written}
+            pattern = r"\b(?:" + "|".join(map(re.escape, spellings)) + r")\b"
+
+            def restore_spelling(match):
+                word = match.group(0)
+                restored = spellings[word.lower()]
+                return restored.upper() if word.isupper() else restored.capitalize() if word.istitle() else restored
+
+            result["text"] = re.sub(pattern, restore_spelling, result["text"], flags=re.IGNORECASE)
+            result["review"] = [re.sub(pattern, restore_spelling, line, flags=re.IGNORECASE) for line in result["review"]]
+            known = r"\b(?:" + "|".join(map(re.escape, RETAIL_PRONUNCIATION)) + r")\b"
+            result["pronunciation"] = [item for item in result["pronunciation"]
+                                       if not re.search(known, item["written"], flags=re.IGNORECASE)]
+            result["pronunciation"].extend(
+                {"written": written, "spoken": spoken} for written, spoken in RETAIL_PRONUNCIATION.items()
+            )
+            if result["alcohol"] and result["text"]:
+                warning = "Beba com moderação. Venda proibida para menores de dezoito anos."
+                if warning.casefold() not in result["text"].casefold():
+                    result["text"] += "\n\n" + warning
+            if not 5 <= len(result["text"]) <= 4000:
+                raise ValueError("Roteiro vazio ou acima do limite.")
+        except urllib.error.HTTPError as exc:
+            with exc:
+                if exc.code in (401, 403):
+                    error = "A Groq recusou a credencial. Confira a GROQ_API_KEY e o acesso ao modelo."
+                elif exc.code == 429:
+                    error = "A Groq atingiu o limite de uso. Tente novamente em instantes."
+                else:
+                    error = "A Groq não conseguiu gerar o roteiro. Tente novamente."
+                status = HTTPStatus.SERVICE_UNAVAILABLE if exc.code == 429 else HTTPStatus.BAD_GATEWAY
+                self._send_json(status, {"error": error})
+            return
+        except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+            self._send_json(HTTPStatus.BAD_GATEWAY, {"error": "A Groq não retornou um roteiro completo. Tente novamente."})
+            return
+
+        response = {key: result[key] for key in ("title", "direction", "text", "review")}
+        response["pronunciation"] = result["pronunciation"]
+        self._send_json(HTTPStatus.OK, response)
+
     def _qwen_request(
         self,
         upstream_path: str,
         method: str = "GET",
         payload: dict[str, Any] | None = None,
-        timeout: int = 8,
+        timeout: int = 25,
     ) -> tuple[int, bytes, str]:
+        url = urlsplit(QWEN_STUDIO_URL)
+        if not url.hostname or url.scheme not in ("http", "https") or (ON_VERCEL and url.scheme != "https"):
+            return 503, b'{"error":"Configure o endpoint do Qwen3 TTS."}', "application/json"
         data = json.dumps(payload).encode("utf-8") if payload is not None else None
         headers = {"Content-Type": "application/json"} if payload is not None else {}
+        if QWEN_STUDIO_TOKEN:
+            headers["Authorization"] = f"Bearer {QWEN_STUDIO_TOKEN}"
         req = urllib.request.Request(
             QWEN_STUDIO_URL + upstream_path,
             data=data,
@@ -575,7 +1748,13 @@ class AppHandler(SimpleHTTPRequestHandler):
             if status >= 400:
                 self._send_json(status, {"error": data.get("error", "O Qwen3 TTS não conseguiu listar as vozes.")})
                 return
-            voices = [{"id": item.get("id"), "name": item.get("name")} for item in data]
+            voices = []
+            for item in data:
+                voice_id = item.get("id", "")
+                if not isinstance(voice_id, str) or not re.fullmatch(r"[a-f0-9]{32}", voice_id):
+                    continue
+                preview = f"/spots/voices/{voice_id}/preview" if item.get("reference") == f"/media/{voice_id}/reference.wav" else None
+                voices.append({"id": voice_id, "name": item.get("name"), "audioUrl": preview})
             self._send_json(HTTPStatus.OK, voices)
         except Exception:
             self._send_json(
@@ -669,11 +1848,11 @@ class AppHandler(SimpleHTTPRequestHandler):
                 {"error": "Qwen3 TTS indisponível. Confira se o Voz Studio está aberto."},
             )
 
-    def _handle_qwen_audio(self, filename: str) -> None:
+    def _handle_qwen_audio(self, upstream_path: str, unavailable: str = "Locução indisponível.") -> None:
         try:
-            status, body, _ = self._qwen_request(f"/outputs/{filename}", timeout=20)
+            status, body, _ = self._qwen_request(upstream_path, timeout=20)
             if status >= 400:
-                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Locução indisponível."})
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": unavailable})
                 return
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "audio/wav")

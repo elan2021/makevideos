@@ -1,0 +1,3 @@
+-r requirements.txt
+botasaurus>=4.0.97
+rembg[cpu]==2.0.89

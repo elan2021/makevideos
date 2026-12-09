@@ -1,7 +1,8 @@
 {
   "functions": {
     "api/index.py": {
-      "includeFiles": "static/**",
+      "includeFiles": "{static/**,skills/*/SKILL.md}",
+      "excludeFiles": "{.env,.env.*,**/__pycache__/**,voices/**,uploads/**,theme_uploads/**,flyer_theme_uploads/**,soundtrack_uploads/**,videos/**,output/**,error_logs/**}",
       "maxDuration": 60
     }
   },

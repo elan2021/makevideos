@@ -1,0 +1,91 @@
+.adjustment-library { margin-bottom: 21px; padding: 19px 24px 12px; }
+.adjustment-library h2 { font-size: 1.5rem; letter-spacing: -.05em; }
+.adjustment-library .section-heading { margin-bottom: 9px; }
+.adjustment-library .theme-gallery { gap: 10px; }
+.theme-adjustments .adjustment-library .theme-card { flex: 0 0 126px; }
+.theme-adjustments .adjustment-library .theme-preview { height: 102px; aspect-ratio: auto; }
+.adjust-arrows { justify-content: flex-end; margin-top: 4px; }
+.theme-adjustments .workspace-grid { grid-template-columns: minmax(0, 1fr) minmax(270px, 350px); }
+.theme-adjustments .test-name { grid-column: 1 / -1; }
+
+.video-studio :is(.field-group label.sample-photo,.adjust-effects) {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  margin: 9px 0;
+  color: var(--ink);
+  font-size: .89rem;
+  font-weight: 650;
+}
+.video-studio :is(.sample-photo,.adjust-effects) input { accent-color: #805f10; flex: 0 0 16px; width: 16px; height: 16px; margin-top: 3px; }
+.adjust-layer { margin: 16px 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: #f4f6f0; }
+.layer-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(100px,1fr)); gap: 0 10px; }
+.adjust-colors { min-width: 0; border: 0; border-top: 1px solid var(--line); padding-top: 12px; }
+.adjust-colors legend { padding-right: 9px; font-weight: 700; }
+.adjust-color-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; }
+.adjust-color-row { display: flex; gap: 5px; }
+.video-studio .adjust-color-row input[type=color] { height: 39px; padding: 4px; }
+.video-studio .adjust-color-row button { font-size: .8rem; padding-inline: 6px; min-height: 39px; }
+.adjustment-monitor { top: 18px; }
+.adjustment-monitor .monitor-frame { position: relative; height: clamp(260px,51vh,510px); }
+.adjustment-monitor .monitor-actions :is(.submit-btn,.inline-btn) { width: 100%; }
+.adjustment-monitor .monitor-actions .submit-btn { margin-top: 8px; }
+.adjust-preview-state { margin-bottom: 8px; color: #d5dfe9; font-size: .85rem; }
+.live-theme-surface, .live-theme-artwork { position: absolute; inset: 0; }
+.live-theme-surface { touch-action: none; user-select: none; cursor: grab; }
+.live-theme-surface:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.live-theme-artwork img { -webkit-user-drag: none; object-fit: fill; }
+.live-theme-surface[data-gesture="move"] { cursor: grabbing; }
+.live-theme-surface[data-gesture="resize"] { cursor: nwse-resize; }
+.live-theme-surface.is-playing { cursor: default; }
+.live-theme-surface.is-playing .live-layer-selection { visibility: hidden; }
+.live-layer-selection {
+  position: absolute;
+  z-index: 1;
+  border: 1px solid #fff4cd;
+  box-shadow: 0 0 0 1px #121925, inset 0 0 0 1px #121925;
+  pointer-events: none;
+}
+.live-layer-handle {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: auto;
+}
+.live-layer-handle::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border: 1px solid #121925;
+  box-shadow: 0 0 0 1px #fff4cd;
+  background: var(--accent);
+}
+.move-handle { top: -13px; left: -13px; cursor: move; }
+.move-handle::before { border-radius: 50%; }
+.size-handle { right: -13px; bottom: -13px; cursor: nwse-resize; }
+.live-theme-controls { display: grid; gap: 6px; margin-bottom: 12px; }
+.live-theme-controls button { margin-bottom: 4px; }
+.live-theme-controls label { font-size: .85rem; font-weight: 700; }
+.live-theme-controls select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #526174;
+  border-radius: 6px;
+  color: #f6f6f0;
+  background: #222c39;
+  font: inherit;
+  font-size: .89rem;
+}
+.live-theme-controls p { color: #c8d2df; font-size: .8rem; line-height: 1.4; }
+@media (max-width: 800px) {
+  .theme-adjustments .workspace-grid { grid-template-columns: minmax(0,1fr); }
+  .adjustment-library { padding: 14px; }
+}
+@media (max-width: 540px) {
+  .adjust-color-grid { grid-template-columns: minmax(0,1fr); }
+}

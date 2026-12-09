@@ -3,5 +3,14 @@
 !.env.example
 voices/
 uploads/
+theme_uploads/
+flyer_theme_uploads/
+soundtrack_uploads/
 __pycache__/
 *.pyc
+/output/
+/videos/
+/error_logs/
+/ml.html
+/.vercel/
+/.venv/
