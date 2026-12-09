@@ -368,74 +368,77 @@ class AppHandler(SimpleHTTPRequestHandler):
         }
 
     def do_POST(self) -> None:
-        if self.path == "/api/flyer-themes":
+        route = urlsplit(self.path).path
+        if route == "/api/flyer-themes":
             self._handle_flyer_upload()
-        elif urlsplit(self.path).path == "/api/themes":
+        elif route == "/api/themes":
             self._handle_theme_upload()
-        elif match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/render-preview", self.path):
+        elif match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/render-preview", route):
             self._handle_theme_render_preview(match.group(1))
-        elif urlsplit(self.path).path == "/api/soundtracks":
+        elif route == "/api/soundtracks":
             self._handle_soundtrack_upload()
-        elif self.path == "/api/theme-categories":
+        elif route == "/api/theme-categories":
             self._handle_theme_category()
-        elif self.path == "/api/cadastros":
+        elif route == "/api/cadastros":
             self._handle_create_cadastro()
-        elif self.path == "/api/auth/request-otp":
+        elif route == "/api/auth/request-otp":
             self._handle_request_otp()
-        elif self.path == "/api/auth/verify-otp":
+        elif route == "/api/auth/verify-otp":
             self._handle_verify_otp()
-        elif self.path == "/api/audio/script":
+        elif route == "/api/audio/script":
             self._handle_generate_script()
-        elif self.path == "/api/audio/advertising-script":
+        elif route == "/api/audio/advertising-script":
             self._handle_advertising_script()
-        elif self.path == "/api/audio/generate":
+        elif route == "/api/audio/generate":
             self._handle_generate_audio()
-        elif self.path == "/api/video/image":
+        elif route == "/api/video/image":
             self._handle_video_image()
-        elif self.path == "/api/video/generate":
+        elif route == "/api/video/generate":
             self._handle_video_generate()
-        elif self.path == "/spots/voice":
+        elif route == "/spots/voice":
             self._handle_qwen_speak()
-        elif self.path == "/api/voices/clone":
+        elif route == "/api/voices/clone":
             self._handle_clone_voice()
-        elif self.path == "/api/modal/synthesize":
+        elif route == "/api/modal/synthesize":
             self._handle_modal_synthesize()
-        elif self.path == "/api/folders":
+        elif route == "/api/folders":
             self._handle_create_folder()
         else:
-            upload_post = re.fullmatch(r"/api/folders/([a-zA-Z0-9_-]+)/upload", self.path)
+            upload_post = re.fullmatch(r"/api/folders/([a-zA-Z0-9_-]+)/upload", route)
             if upload_post:
                 self._handle_upload_png(upload_post.group(1))
                 return
             self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Rota não encontrada."})
 
     def do_DELETE(self) -> None:
-        if match := re.fullmatch(r"/api/theme-categories/([a-f0-9]{32})", self.path):
+        route = urlsplit(self.path).path
+        if match := re.fullmatch(r"/api/theme-categories/([a-f0-9]{32})", route):
             self._send_theme_catalog(lambda: theme_packages.delete_category(THEMES_DIR, match.group(1)))
             return
-        if match := re.fullmatch(r"/api/themes/([a-f0-9]{32})", self.path):
+        if match := re.fullmatch(r"/api/themes/([a-f0-9]{32})", route):
             self._handle_theme_delete(match.group(1))
             return
-        match = re.fullmatch(r"/api/voices/(\d+)", self.path)
+        match = re.fullmatch(r"/api/voices/(\d+)", route)
         if match:
             self._handle_delete_voice(int(match.group(1)))
             return
-        file_del = re.fullmatch(r"/api/folders/([a-zA-Z0-9_-]+)/files/([a-zA-Z0-9_.-]+\.png)", self.path)
+        file_del = re.fullmatch(r"/api/folders/([a-zA-Z0-9_-]+)/files/([a-zA-Z0-9_.-]+\.png)", route)
         if file_del:
             self._handle_delete_upload(file_del.group(1), file_del.group(2))
             return
-        folder_del = re.fullmatch(r"/api/folders/([a-zA-Z0-9_-]+)", self.path)
+        folder_del = re.fullmatch(r"/api/folders/([a-zA-Z0-9_-]+)", route)
         if folder_del:
             self._handle_delete_folder(folder_del.group(1))
             return
         self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Rota não encontrada."})
 
     def do_PUT(self) -> None:
-        if match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/adjustments", self.path):
+        route = urlsplit(self.path).path
+        if match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/adjustments", route):
             self._handle_theme_adjustments(match.group(1), write=True)
-        elif match := re.fullmatch(r"/api/theme-categories/([a-f0-9]{32})", self.path):
+        elif match := re.fullmatch(r"/api/theme-categories/([a-f0-9]{32})", route):
             self._handle_theme_category(match.group(1))
-        elif match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/categories", self.path):
+        elif match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/categories", route):
             data = self._read_json_body()
             if data is None:
                 return
@@ -445,49 +448,51 @@ class AppHandler(SimpleHTTPRequestHandler):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Rota não encontrada."})
 
     def do_GET(self) -> None:
-        if self.path == "/api/flyer-themes":
+        request_url = urlsplit(self.path)
+        route = request_url.path
+        if route == "/api/flyer-themes":
             self._send_json(HTTPStatus.OK, flyer_packages.list_models(FLYER_THEMES_DIR))
             return
-        if match := re.fullmatch(r"/api/flyer-themes/([a-f0-9]{32})(?:/assets/(fundo|selo|miniatura))?", self.path):
+        if match := re.fullmatch(r"/api/flyer-themes/([a-f0-9]{32})(?:/assets/(fundo|selo|miniatura))?", route):
             self._handle_flyer_model(match.group(1), match.group(2))
             return
-        if self.path == "/api/soundtracks":
+        if route == "/api/soundtracks":
             try:
                 self._send_json(HTTPStatus.OK, soundtracks.list_tracks(SOUNDTRACKS_DIR))
             except OSError:
                 self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Não foi possível carregar as trilhas."})
             return
-        if match := re.fullmatch(r"/api/soundtracks/([a-f0-9]{32})/audio", self.path):
+        if match := re.fullmatch(r"/api/soundtracks/([a-f0-9]{32})/audio", route):
             self._handle_soundtrack_audio(match.group(1))
             return
-        if self.path == "/api/themes":
+        if route == "/api/themes":
             self._send_theme_catalog()
             return
-        if match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/adjustments", self.path):
+        if match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/adjustments", route):
             self._handle_theme_adjustments(match.group(1))
             return
-        if self.path in {"/theme-live.js", "/api/themes/preview-product"}:
+        if route in {"/theme-live.js", "/api/themes/preview-product"}:
             self._handle_live_theme_resource()
             return
-        if match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/assets/([a-zA-Z0-9-]+)", urlsplit(self.path).path):
-            version = parse_qs(urlsplit(self.path).query).get("file", [None])[0]
+        if match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/assets/([a-zA-Z0-9-]+)", route):
+            version = parse_qs(request_url.query).get("file", [None])[0]
             self._handle_live_theme_resource(match.group(1), match.group(2), version)
             return
-        if match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/preview", self.path):
+        if match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/preview", route):
             self._handle_theme_preview(match.group(1))
             return
-        if self.path.startswith("/api/video/status/"):
-            self._handle_video_status(self.path.rsplit("/", 1)[-1])
+        if route.startswith("/api/video/status/"):
+            self._handle_video_status(route.rsplit("/", 1)[-1])
             return
-        if self.path.startswith("/api/video/download/"):
-            self._handle_video_download(self.path.rsplit("/", 1)[-1])
+        if route.startswith("/api/video/download/"):
+            self._handle_video_download(route.rsplit("/", 1)[-1])
             return
-        if self.path.startswith("/api/products/search-images"):
-            query = parse_qs(urlsplit(self.path).query).get("query", [""])[0]
+        if route.startswith("/api/products/search-images"):
+            query = parse_qs(request_url.query).get("query", [""])[0]
             self._handle_product_image_search(query)
             return
 
-        if self.path == "/api/health":
+        if route == "/api/health":
             try:
                 execute_turso("SELECT 1")
                 result = {"ok": True, "database": "connected"}
@@ -499,61 +504,60 @@ class AppHandler(SimpleHTTPRequestHandler):
                 self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": message})
             return
 
-        if self.path == "/spots/voices":
+        if route == "/spots/voices":
             self._handle_qwen_voices()
             return
 
-        if match := re.fullmatch(r"/spots/voices/([a-f0-9]{32})/preview", self.path):
+        if match := re.fullmatch(r"/spots/voices/([a-f0-9]{32})/preview", route):
             self._handle_qwen_audio(f"/media/{match.group(1)}/reference.wav", "Amostra de voz indisponível.")
             return
 
-        job_match = re.fullmatch(r"/spots/voice/([a-f0-9]{32})", self.path)
+        job_match = re.fullmatch(r"/spots/voice/([a-f0-9]{32})", route)
         if job_match:
             self._handle_qwen_job(job_match.group(1))
             return
 
-        audio_match = re.fullmatch(r"/spots/voice-audio/([a-f0-9]{32}\.wav)", self.path)
+        audio_match = re.fullmatch(r"/spots/voice-audio/([a-f0-9]{32}\.wav)", route)
         if audio_match:
             self._handle_qwen_audio(f"/outputs/{audio_match.group(1)}")
             return
 
-        if self.path == "/api/voices":
+        if route == "/api/voices":
             self._handle_list_voices()
             return
 
-        voice_audio_match = re.fullmatch(r"/api/voices/(\d+)/audio", self.path)
+        voice_audio_match = re.fullmatch(r"/api/voices/(\d+)/audio", route)
         if voice_audio_match:
             self._handle_voice_audio(int(voice_audio_match.group(1)))
             return
 
-        if self.path == "/api/folders":
+        if route == "/api/folders":
             self._handle_list_folders()
             return
 
-        upload_match = re.fullmatch(r"/uploads/([a-zA-Z0-9_-]+)/([a-zA-Z0-9_.-]+\.png)", self.path)
+        upload_match = re.fullmatch(r"/uploads/([a-zA-Z0-9_-]+)/([a-zA-Z0-9_.-]+\.png)", route)
         if upload_match:
             self._handle_serve_upload(upload_match.group(1), upload_match.group(2))
             return
 
-        if self.path == "/":
-            self.path = "/index.html"
-        elif self.path == "/login":
-            self.path = "/login.html"
-        elif self.path == "/studio":
-            self.path = "/studio.html"
-        elif urlsplit(self.path).path in ("/encarte", "/encarte/"):
-            self.path = "/encarte.html"
-        elif self.path in ("/spot-publicitario", "/spot-publicitario/"):
-            self.path = "/spot-publicitario.html"
-        elif urlsplit(self.path).path in ("/admin/ajustes", "/admin/ajustes/"):
-            self.path = "/ajustes-admin.html"
-        elif self.path in ("/admin/temas", "/admin/temas/"):
-            self.path = "/temas-admin.html"
-        elif self.path == "/clonar":
-            self.path = "/clonar.html"
-        elif self.path == "/imagens":
-            self.path = "/imagens.html"
         super().do_GET()
+
+    def send_head(self):
+        route = urlsplit(self.path).path.rstrip("/") or "/"
+        page = {
+            "/": "/index.html",
+            "/login": "/login.html",
+            "/studio": "/studio.html",
+            "/encarte": "/encarte.html",
+            "/spot-publicitario": "/spot-publicitario.html",
+            "/admin/ajustes": "/ajustes-admin.html",
+            "/admin/temas": "/temas-admin.html",
+            "/clonar": "/clonar.html",
+            "/imagens": "/imagens.html",
+        }.get(route)
+        if page:
+            self.path = page
+        return super().send_head()
 
     def _handle_create_cadastro(self) -> None:
         data = self._read_json_body()
