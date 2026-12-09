@@ -41,6 +41,17 @@ image = (
     .add_local_file(REELFORGE / "remotion/package-lock.json", "/opt/reelforge/remotion/package-lock.json", copy=True)
     .workdir("/opt/reelforge/remotion")
     .run_commands("npm ci")
+    .env({
+        "MASTERAUDIO_IMAGE_BROWSER": "/usr/bin/chromium",
+        "U2NET_HOME": "/opt/cutout-model",
+        "NUMBA_CACHE_DIR": "/opt/numba-cache",
+        "NUMBA_CPU_NAME": "generic",
+    })
+    .run_commands(
+        'python -c "from onnxruntime import SessionOptions; from rembg import new_session; '
+        "options=SessionOptions(); options.intra_op_num_threads=4; options.inter_op_num_threads=1; "
+        "new_session('birefnet-general-lite', sess_opts=options, providers=['CPUExecutionProvider'])\""
+    )
     .add_local_dir(REELFORGE / "remotion/src", "/opt/reelforge/remotion/src")
     .add_local_file(REELFORGE / "remotion/build-theme-editor.mjs", "/opt/reelforge/remotion/build-theme-editor.mjs")
     .add_local_file(REELFORGE / "remotion/tsconfig.json", "/opt/reelforge/remotion/tsconfig.json")
@@ -67,7 +78,7 @@ def render_video(job_id, spec, template, video_format):
 
 
 @app.function(image=image, volumes={MEDIA_ROOT: media, VIDEO_ROOT: videos}, secrets=[credentials],
-              cpu=2, memory=4096, max_containers=1)
+              cpu=4, memory=4096, max_containers=1)
 @modal.web_server(8000, startup_timeout=60)
 def media_api():
     from threading import Lock

@@ -2,6 +2,7 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import io
+import os
 import re
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -84,7 +85,14 @@ def _white_thumbnail(candidate):
 def search_white_product_images(query):
     from botasaurus.browser import browser
 
-    @browser(headless=True, output=None, close_on_crash=True, raise_exception=True, create_error_logs=False)
+    executable = os.environ.get("MASTERAUDIO_IMAGE_BROWSER")
+    browser_options = {
+        "chrome_executable_path": executable,
+        "add_arguments": ["--no-sandbox", "--disable-dev-shm-usage"],
+    } if executable else {}
+
+    @browser(headless=True, output=None, close_on_crash=True, raise_exception=True,
+             create_error_logs=False, **browser_options)
     def search(driver, name):
         params = urlencode({"q": f"{name} produto fundo branco", "setlang": "pt-br"})
         driver.get("https://www.bing.com/images/search?" + params)

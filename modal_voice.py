@@ -31,8 +31,10 @@ gpu_image = (
         "mkdir -p /opt/qwen/qwen3_tts_gguf/inference/bin && cp -a /tmp/llama/build/bin/*.so* /opt/qwen/qwen3_tts_gguf/inference/bin/",
     )
     .run_commands(
-        "hf download Solidaxel/Qwen3-TTS-GGUF --revision 9225eef0babc8dbd2a01ceb7347714385e9f2897 --local-dir /opt/qwen/model-base "
-        "--include 'embeddings/*' '*.fp16.onnx' '*.q5_k.gguf' '*.q8_0.gguf' 'tokenizer.json'",
+        'python -c "from huggingface_hub import snapshot_download; '
+        "snapshot_download('Solidaxel/Qwen3-TTS-GGUF', revision='9225eef0babc8dbd2a01ceb7347714385e9f2897', "
+        "local_dir='/opt/qwen/model-base', allow_patterns=['embeddings/*', '*.fp16.onnx', "
+        "'*.q5_k.gguf', '*.q8_0.gguf', 'tokenizer.json'])\""
     )
     # PyPI switched the default GPU wheel to CUDA 13 in 1.27.
     .pip_install("onnxruntime-gpu==1.26.0")
