@@ -21,6 +21,7 @@
       </a>
       <nav class="workspace-account" aria-label="Navegação">
         <a class="workspace-link" href="/studio">Voltar ao Studio</a>
+        <span data-credit-balance role="status" hidden></span>
       </nav>
     </div>
   </header>
@@ -175,6 +176,7 @@
           </details>
           <div id="spotAudioFeedback" class="feedback" role="status" hidden></div>
           <button id="makeSpotAudio" class="submit-btn" type="button">Gerar áudio</button>
+          <p data-credit-cost hidden>1 crédito por spot</p>
           <div id="spotWavOutput" class="spot-wav-output" hidden>
             <audio id="spotWavPlayer" controls preload="metadata" aria-label="Spot publicitário gerado"></audio>
             <a id="spotWavDownload" class="download-link" download="spot-publicitario.wav">Baixar WAV</a>
@@ -199,7 +201,8 @@
     <p id="spotVoiceStatus" class="editor-empty" role="status" hidden></p>
     <ul id="spotVoiceList" class="media-picker-list" aria-label="Locutores disponíveis"></ul>
   </dialog>
-  <script src="/spot-audio.js?v=3"></script>
-  <script src="/spot-publicitario.js?v=3"></script>
+  <script src="/credits.js"></script>
+  <script src="/spot-audio.js?v=4"></script>
+  <script src="/spot-publicitario.js?v=4"></script>
 </body>
 </html>

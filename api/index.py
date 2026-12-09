@@ -1,4 +1,5 @@
 import hmac
+import json
 import os
 import re
 import secrets
@@ -16,6 +17,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from server import AppHandler
+import credits
 import login_otp
 
 
@@ -28,6 +30,9 @@ SESSION_NAME = "__Host-makevideos-session"
 SESSION_LIFETIME = 8 * 60 * 60
 LOGIN_ASSETS = {"/styles.css", "/make-videos-logo.png", "/login-hosted.js"}
 HOSTED_USER = {"ownerName": "Make Videos", "establishmentName": "Make Videos"}
+REQUEST_ID = re.compile(r"[a-f0-9]{32}")
+GENERATION_STATUS = re.compile(r"/(?:api/video/status/|spots/voice/)([a-f0-9]{32})")
+GENERATION_DOWNLOAD = re.compile(r"/(?:api/video/download/|spots/voice-audio/)([a-f0-9]{32})(?:\.wav)?")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -93,10 +98,132 @@ class handler(AppHandler):
             else:
                 self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "Conta indisponível."})
             return False
+        if not self.handle_credits(route, identity):
+            return False
         if WORKER_ROUTES.fullmatch(route):
             self.proxy_worker()
             return False
         return True
+
+    def handle_credits(self, route, identity):
+        self.credit_reservation = None
+        self.credit_status = None
+        active = credits.enabled()
+        account = int(identity) if identity.isdecimal() else None
+        admin = account in credits.administrators()
+        try:
+            if route == "/api/credits" and self.command == "GET":
+                self._send_json(200, {"enabled": active, "balance": credits.balance(account) if active and account else 0,
+                                      "admin": admin})
+                return False
+            if route in {"/api/admin/credits", "/admin/creditos", "/creditos-admin.html"}:
+                if not admin:
+                    self._send_json(403, {"error": "Acesso restrito ao administrador de créditos."})
+                    return False
+                if route == "/api/admin/credits":
+                    self.manage_credits(account)
+                    return False
+
+            generation = {"/api/video/generate": "video", "/spots/spot": "spot"}.get(route)
+            if active and self.command == "POST" and generation:
+                if not account:
+                    self._send_json(403, {"error": "Entre com seu WhatsApp para usar créditos."})
+                    return False
+                key = self.headers.get("X-Generation-Id", "")
+                if not REQUEST_ID.fullmatch(key):
+                    self._send_json(400, {"error": "Identificador de geração inválido. Atualize a página e tente novamente."})
+                    return False
+                state, job = credits.reserve(account, generation, key)
+                if state != "new":
+                    if job and state in {"reserved", "charged"}:
+                        payload = {"job": job} if generation == "spot" else {
+                            "ok": True, "jobId": job, "statusUrl": f"/api/video/status/{job}"}
+                        self._send_json(202, payload)
+                    elif state == "unavailable":
+                        self._send_json(402, {"error": "Você precisa de 1 crédito para gerar. Solicite créditos ao administrador."})
+                    else:
+                        self._send_json(409, {"error": "Essa solicitação já foi registrada. Aguarde ou inicie uma nova geração."})
+                    return False
+                self.credit_reservation = (key, generation)
+
+            if active and self.command in {"GET", "HEAD"}:
+                status = GENERATION_STATUS.fullmatch(route)
+                download = GENERATION_DOWNLOAD.fullmatch(route)
+                if match := status or download:
+                    kind = "video" if route.startswith("/api/video/") else "spot"
+                    operation = credits.lookup(kind, match.group(1))
+                    if operation:
+                        owner, key, state = operation
+                        if account != owner:
+                            self._send_json(404, {"error": "Geração não encontrada."})
+                            return False
+                        if state == "released" or (download and state != "charged"):
+                            self._send_json(409, {"error": "Essa geração ainda está pendente ou foi encerrada."})
+                            return False
+                        if status and state == "reserved":
+                            self.credit_status = key
+        except (OSError, RuntimeError, ValueError):
+            self._send_json(503, {"error": "O saldo de créditos está temporariamente indisponível."})
+            return False
+        return True
+
+    def manage_credits(self, administrator):
+        if self.command != "POST":
+            self._send_json(405, {"error": "Método não permitido."})
+            return
+        data = self._read_json_body(max_bytes=4096)
+        if data is None:
+            return
+        if not isinstance(data, dict):
+            self._send_json(400, {"error": "Informe os dados da consulta de créditos."})
+            return
+        phone = login_otp.normalize_phone(data.get("whatsapp"))
+        if not phone:
+            self._send_json(400, {"error": "Informe o WhatsApp cadastrado com DDD."})
+            return
+        account = login_otp.account_for_phone(phone)
+        if account is None:
+            self._send_json(404, {"error": "Nenhuma conta cadastrada com esse número."})
+            return
+        if "amount" in data:
+            amount, key = data["amount"], data.get("requestId")
+            if type(amount) is not int or not 1 <= amount <= 10000 or not isinstance(key, str) or not REQUEST_ID.fullmatch(key):
+                self._send_json(400, {"error": "Informe uma quantidade inteira de 1 a 10.000 créditos."})
+                return
+            balance = credits.grant(account, administrator, amount, key)
+        else:
+            balance = credits.balance(account)
+        user = login_otp.account_for_session(account)
+        self._send_json(200, {"establishment": user["establishmentName"], "balance": balance})
+
+    def apply_credit_result(self, status, payload):
+        if reservation := getattr(self, "credit_reservation", None):
+            self.credit_reservation = None
+            key, kind = reservation
+            job = payload.get("jobId" if kind == "video" else "job")
+            if status < 300 and isinstance(job, str) and REQUEST_ID.fullmatch(job):
+                try:
+                    linked = credits.link(key, job)
+                except RuntimeError:
+                    credits.settle(key, "released")
+                    raise
+                if not linked:
+                    raise RuntimeError("A reserva de créditos não está ativa.")
+            else:
+                credits.settle(key, "released")
+                if status < 300:
+                    raise RuntimeError("Identificador da geração indisponível.")
+        if (key := getattr(self, "credit_status", None)) and status < 300:
+            state = payload.get("status")
+            if state in {"done", "error"}:
+                credits.settle(key, "charged" if state == "done" else "released")
+
+    def _send_json(self, status, payload):
+        try:
+            self.apply_credit_result(status, payload if isinstance(payload, dict) else {})
+        except (OSError, RuntimeError, ValueError):
+            status, payload = 503, {"error": "Não foi possível registrar a geração. Tente novamente."}
+        super()._send_json(status, payload)
 
     @staticmethod
     def session_header(value, max_age):
@@ -222,6 +349,13 @@ class handler(AppHandler):
                 if len(body) > MAX_PROXY_BODY:
                     self._send_json(HTTPStatus.BAD_GATEWAY, {"error": "O serviço de mídia precisa fornecer um link direto para este arquivo."})
                     return
+                if self.credit_reservation or self.credit_status:
+                    try:
+                        result = json.loads(body) if body else {}
+                        self.apply_credit_result(response.code, result if isinstance(result, dict) else {})
+                    except (OSError, RuntimeError, ValueError):
+                        self._send_json(503, {"error": "Não foi possível registrar a geração. Tente novamente."})
+                        return
                 self.send_response(response.code)
                 for name in ("Content-Type", "Content-Disposition", "Content-Range", "Accept-Ranges", "ETag", "Last-Modified", "Location"):
                     value = response.headers.get(name)

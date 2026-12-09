@@ -242,11 +242,12 @@ makeSpotAudio.addEventListener("click", async () => {
   makeSpotAudio.textContent = "Preparando áudio…";
   spotAudioFeedback.hidden = true;
   try {
+    await generationCredits.check();
     const background = music ? await decodeSelectedMusic(music) : null;
     const voiceText = applyAiPronunciation(text, spotPronunciations);
     const narration = await generateVoiceWav(voice.id, voiceText, (message) => {
       makeSpotAudio.textContent = message;
-    });
+    }, { spot: true });
     if (revision !== audioRevision) throw new Error("A locução ou a trilha foi alterada durante a geração. Gere o áudio novamente.");
     const audio = background ? renderSpot(background, narration.buffer, entry, duck) : narration.arrayBuffer;
     spotWavUrl = URL.createObjectURL(new Blob([audio], { type: "audio/wav" }));
@@ -259,6 +260,7 @@ makeSpotAudio.addEventListener("click", async () => {
   } finally {
     makeSpotAudio.textContent = "Gerar áudio";
     makeSpotAudio.disabled = false;
+    generationCredits.update();
   }
 });
 

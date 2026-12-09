@@ -612,6 +612,7 @@ async function generateReelForgeVideo() {
   const music = selectedMusic();
   setVideoLoading(true, mode === "ai" ? "Preparando roteiro..." : "Gerando narração no Qwen3...");
   try {
+    await generationCredits.check();
     const narrationTextValue = mode === "ai" ? await getSpokenScript() : pastedText;
     const voiceText = mode === "ai" ? applyAiPronunciation(narrationTextValue, scriptPronunciations) : narrationTextValue;
     const narration = await generateVoiceWav(voice, voiceText, (message) => setVideoLoading(true, message));
@@ -626,7 +627,7 @@ async function generateReelForgeVideo() {
     setVideoLoading(true, "Enviando narração e produtos para o ReelForge...");
     const job = await readJson("/api/video/generate", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Generation-Id": generationCredits.requestId() },
       body: JSON.stringify(payload),
     });
     let status;
@@ -647,6 +648,7 @@ async function generateReelForgeVideo() {
     showVideoFeedback("error", err.message || "Erro ao gerar o vídeo.");
   } finally {
     setVideoLoading(false);
+    generationCredits.update();
   }
 }
 

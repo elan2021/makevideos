@@ -23,6 +23,7 @@
         <a class="workspace-link" href="/spot-publicitario">Spot publicitário</a>
         <span class="account-avatar" id="studioUserInitial" aria-hidden="true">M</span>
         <span id="studioUserLabel">Estabelecimento</span>
+        <span data-credit-balance role="status" hidden></span>
         <button type="button" id="studioLogoutBtn">Sair</button>
       </div>
     </div>
@@ -358,6 +359,7 @@
             <span class="btn-text">Gerar vídeo</span>
             <span class="btn-loader" aria-hidden="true" hidden></span>
           </button>
+          <p class="video-progress" data-credit-cost hidden>1 crédito por vídeo</p>
           <p id="videoProgress" class="video-progress" role="status" hidden></p>
           <div id="videoOutput" hidden>
             <a id="videoDownload" class="download-link" download="reelforge-video.mp4">Baixar MP4</a>
@@ -401,9 +403,10 @@
   </dialog>
 
   <script src="/theme-cards.js"></script>
-  <script src="/spot-audio.js?v=3"></script>
+  <script src="/credits.js"></script>
+  <script src="/spot-audio.js?v=4"></script>
   <script src="/product-list.js"></script>
   <script src="/studio-preview.js?v=3"></script>
-  <script src="/studio.js?v=8"></script>
+  <script src="/studio.js?v=9"></script>
 </body>
 </html>

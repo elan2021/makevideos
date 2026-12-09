@@ -20,10 +20,15 @@ Configure as variáveis no ambiente de Preview do projeto antes do primeiro depl
 | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | Acesso ao banco da prévia. Use um banco separado para testes. |
 | `GROQ_API_KEY` | Geração de roteiros com IA no Studio e no Gerador de Spots. |
 | `MASTERAUDIO_OTP_URL`, `MASTERAUDIO_OTP_TOKEN` | URL HTTPS do serviço Go no Railway e valor de `OTP_API_TOKEN`. Ativam o login por WhatsApp com números cadastrados. |
+| `MASTERAUDIO_CREDIT_ADMIN_IDS` | IDs dos cadastros autorizados a conceder créditos, separados por vírgulas. Preencha para ativar a cobrança por geração. |
 | `QWEN_STUDIO_URL`, `QWEN_STUDIO_TOKEN` | URL HTTPS do serviço de voz e seu token Bearer. Para Modal Proxy Auth, o token tem o formato `id.segredo`. |
 | `MASTERAUDIO_WORKER_URL`, `MASTERAUDIO_WORKER_TOKEN` | URL HTTPS e token Bearer do serviço de mídia. Configure quando esse serviço estiver publicado. |
 
 A tela de login da Vercel usa uma sessão de oito horas para proteger as páginas internas e as APIs. Com o serviço OTP configurado, o login usa o WhatsApp cadastrado, com validade de cinco minutos e verificação de uso único no Turso. A senha de prévia continua sendo usada como segredo de assinatura. Sem as variáveis do serviço OTP, a versão online oferece o formulário de senha da prévia. O OTP de teste é usado na instalação local.
+
+## Créditos
+
+Com o login por WhatsApp e `MASTERAUDIO_CREDIT_ADMIN_IDS` configurados, cada conta começa com saldo zero. Os administradores usam `/admin/creditos` para consultar o WhatsApp cadastrado e conceder créditos. Uma geração de vídeo ou spot reserva um crédito. Ao concluir, o crédito é consumido. Falhas informadas pelo serviço liberam a reserva. Reservas abandonadas expiram depois de duas horas. Prévias, roteiros, amostras de voz e encartes continuam gratuitos. A instalação local deixa os créditos desativados.
 
 ## Serviços remotos
 

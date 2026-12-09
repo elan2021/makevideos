@@ -284,14 +284,14 @@ function applyAiPronunciation(text, pronunciations) {
   });
 }
 
-async function generateVoiceWav(voiceId, text, onStatus) {
+async function generateVoiceWav(voiceId, text, onStatus, { spot = false } = {}) {
   const sig = JSON.stringify([voiceId, text]);
-  if (cachedNarration?.sig === sig) return cachedNarration;
+  if (!spot && cachedNarration?.sig === sig) return cachedNarration;
 
   onStatus("Gerando locução no Qwen3 TTS local...");
-  const response = await fetch("/spots/voice", {
+  const response = await fetch(spot ? "/spots/spot" : "/spots/voice", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(spot && { "X-Generation-Id": generationCredits.requestId() }) },
     body: JSON.stringify({
       text,
       voice: voiceId,

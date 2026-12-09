@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="video-studio-page">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Créditos | Make Videos</title>
+  <link rel="stylesheet" href="/styles.css?v=make-videos" />
+  <link rel="stylesheet" href="/studio-workspace.css?v=3" />
+</head>
+<body class="studio-body video-studio">
+  <header class="workspace-top">
+    <div class="workspace-top-inner">
+      <a href="/studio" class="workspace-brand"><img src="/make-videos-logo.png" alt="Make Videos" /></a>
+      <nav class="workspace-account" aria-label="Administração">
+        <a class="workspace-link" href="/admin/temas">Gerenciar temas</a>
+        <a class="workspace-link" href="/studio">Voltar ao Studio</a>
+      </nav>
+    </div>
+  </header>
+  <main class="workspace">
+    <header class="workspace-intro">
+      <div>
+        <h1>Créditos</h1>
+        <p>Cada crédito permite gerar um vídeo ou um spot publicitário.</p>
+      </div>
+    </header>
+    <section class="editor-section" aria-labelledby="creditsHeading">
+      <h2 id="creditsHeading">Saldo por estabelecimento</h2>
+      <form id="creditAdminForm">
+        <div class="field-group">
+          <label for="creditPhone">WhatsApp cadastrado</label>
+          <input id="creditPhone" type="tel" autocomplete="off" required maxlength="24" />
+        </div>
+        <button class="inline-btn" type="submit">Consultar saldo</button>
+        <div id="creditGrantPanel" hidden>
+          <p id="creditAccount" role="status"></p>
+          <div class="field-group">
+            <label for="creditQuantity">Quantidade de créditos</label>
+            <input id="creditQuantity" type="number" min="1" max="10000" step="1" inputmode="numeric" />
+          </div>
+          <button class="inline-btn" type="submit" value="grant">Adicionar créditos</button>
+        </div>
+        <p id="creditFeedback" class="feedback" role="status" hidden></p>
+      </form>
+    </section>
+  </main>
+  <script src="/credits.js"></script>
+  <script src="/creditos-admin.js"></script>
+</body>
+</html>

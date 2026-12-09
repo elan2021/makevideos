@@ -402,7 +402,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             self._handle_video_image()
         elif route == "/api/video/generate":
             self._handle_video_generate()
-        elif route == "/spots/voice":
+        elif route in {"/spots/voice", "/spots/spot"}:
             self._handle_qwen_speak()
         elif route == "/api/voices/clone":
             self._handle_clone_voice()
@@ -457,6 +457,9 @@ class AppHandler(SimpleHTTPRequestHandler):
     def do_GET(self) -> None:
         request_url = urlsplit(self.path)
         route = request_url.path
+        if route == "/api/credits":
+            self._send_json(HTTPStatus.OK, {"enabled": False, "balance": 0, "admin": False})
+            return
         if route == "/logout":
             self.send_response(HTTPStatus.SEE_OTHER)
             self.send_header("Location", "/login")
@@ -565,6 +568,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             "/spot-publicitario": "/spot-publicitario.html",
             "/admin/ajustes": "/ajustes-admin.html",
             "/admin/temas": "/temas-admin.html",
+            "/admin/creditos": "/creditos-admin.html",
             "/clonar": "/clonar.html",
             "/imagens": "/imagens.html",
         }.get(route)
