@@ -98,7 +98,8 @@ def render_theme_preview(reelforge, temp_dir, spec, assets, photo, use_sample):
         browser_args = ["--browser-executable", browser] if browser else []
         result = subprocess.run(
             [node, str(cli), "still", "src/index.ts", "Acougue", str(output),
-             f"--public-dir={public}", '--props={"slug":"ajustes"}', "--frame=62", "--scale=0.5", "--log=error", *browser_args],
+             f"--public-dir={public}", '--props={"slug":"ajustes"}', "--frame=62", "--scale=0.5",
+             "--concurrency=1", "--log=error", *browser_args],
             cwd=remotion, env=environ, capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=55, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
