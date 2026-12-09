@@ -1,4 +1,4 @@
-# MasterAudio
+# Make Videos
 
 Studio de vídeos de ofertas, geração de spots, editor de encartes e administração de temas e trilhas.
 
@@ -10,7 +10,7 @@ Studio de vídeos de ofertas, geração de spots, editor de encartes e administr
 
 ## Prévia privada na Vercel
 
-O repositório inclui `vercel.json` e o ponto de entrada `api/index.py`. Importe o repositório do GitHub na Vercel com a raiz do MasterAudio como **Root Directory**. Use o preset **Other** e deixe os comandos de build e a pasta de saída nos padrões. A função instala as dependências de `requirements.txt`.
+O repositório inclui `vercel.json` e o ponto de entrada `api/index.py`. Importe o repositório do GitHub na Vercel com a raiz do Make Videos como **Root Directory**. Use o preset **Other** e deixe os comandos de build e a pasta de saída nos padrões. A função instala as dependências de `requirements.txt`.
 
 Configure as variáveis no ambiente de Preview do projeto antes do primeiro deploy.
 
@@ -22,12 +22,12 @@ Configure as variáveis no ambiente de Preview do projeto antes do primeiro depl
 | `QWEN_STUDIO_URL`, `QWEN_STUDIO_TOKEN` | URL HTTPS do serviço de voz e seu token Bearer. Para Modal Proxy Auth, o token tem o formato `id.segredo`. |
 | `MASTERAUDIO_WORKER_URL`, `MASTERAUDIO_WORKER_TOKEN` | URL HTTPS e token Bearer do serviço de mídia. Configure quando esse serviço estiver publicado. |
 
-A senha da prévia protege as páginas e APIs do deploy. O OTP do MasterAudio continua sendo de teste. Para abrir a aplicação a clientes, implemente autenticação por sessão e autorização das rotas administrativas.
+A senha da prévia protege as páginas e APIs do deploy. O OTP do Make Videos continua sendo de teste. Para abrir a aplicação a clientes, implemente autenticação por sessão e autorização das rotas administrativas.
 
 ## Serviços remotos
 
-- O MasterAudio encaminha voz para um serviço Qwen compatível com `GET /api/voices`, `POST /api/encarteiro/speak` ou `POST /api/speak`, `GET /api/jobs/{id}` e as rotas de áudio usadas pelo Voz Studio.
-- Na Vercel, as rotas de temas, categorias, trilhas, modelos de encarte enviados, busca de imagens, vídeo e clonagem antiga são encaminhadas ao serviço de mídia. Ele deve manter os mesmos caminhos HTTP do MasterAudio, autenticar o token e persistir arquivos e o estado dos jobs. O entrypoint da Vercel responde com indisponibilidade quando essa conexão ainda não foi configurada.
+- O Make Videos encaminha voz para um serviço Qwen compatível com `GET /api/voices`, `POST /api/encarteiro/speak` ou `POST /api/speak`, `GET /api/jobs/{id}` e as rotas de áudio usadas pelo Voz Studio.
+- Na Vercel, as rotas de temas, categorias, trilhas, modelos de encarte enviados, busca de imagens, vídeo e clonagem antiga são encaminhadas ao serviço de mídia. Ele deve manter os mesmos caminhos HTTP do Make Videos, autenticar o token e persistir arquivos e o estado dos jobs. O entrypoint da Vercel responde com indisponibilidade quando essa conexão ainda não foi configurada.
 - O render deve usar um job assíncrono no serviço de mídia. Envie ZIPs, WAVs e imagens grandes diretamente ao armazenamento e devolva URLs de download para os vídeos grandes. A API da Vercel encaminha apenas cargas de até 4,5 MB. O fluxo de upload direto e o armazenamento persistente dos temas instalados ainda precisam ser integrados antes da produção.
 
 Os temas instalados, as trilhas enviadas, as vozes locais, os vídeos, os logs e o `.env` ficam fora do Git. Os arquivos de exemplo usados para ensinar a importação ficam em `static/`.

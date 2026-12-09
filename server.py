@@ -1468,7 +1468,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             return
 
         self._generate_script_with_skill(RETAIL_NARRATION_SKILL, context, (
-            "\n\n## Integração com o MasterAudio\n"
+            "\n\n## Integração com o Make Videos\n"
             "Siga a skill para escrever a vinheta. Em tipo auto, identifique o tipo pelos dados. "
             "Os campos explícitos de produtos, validade e condições prevalecem sobre o briefing. "
             "O tipo oferta do dia é um formato e não autoriza dizer hoje, agora, último dia ou inferir datas. "
@@ -1488,7 +1488,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             "Omita validade e condições opcionais ausentes também em review. "
             "Em oferta relâmpago sem prazo ou sem local de retirada, pergunte apenas pelos campos essenciais ausentes, uma vez por campo. "
             "Se houver oferta de bebida alcoólica, como cerveja, vinho ou destilado, marque alcohol como true. "
-            "O MasterAudio acrescenta o aviso obrigatório no final após a geração, então não inclua esse aviso no campo text. "
+            "O Make Videos acrescenta o aviso obrigatório no final após a geração, então não inclua esse aviso no campo text. "
             "Só use campos como [PREÇO] se o briefing pedir explicitamente um modelo. "
             "Se a skill impedir a promoção solicitada, explique em pending e deixe text vazio. "
             "Em pending, escreva cada pergunta ou motivo como uma frase completa e pontuada. "
@@ -1534,7 +1534,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             return
 
         self._generate_script_with_skill(ADVERTISING_SPOT_SKILL, context, (
-            "\n\n## Integração com o MasterAudio\n"
+            "\n\n## Integração com o Make Videos\n"
             "Use a skill e trate os campos recebidos como dados do anúncio. Se o estilo for automático, escolha o que "
             "combina com o assunto e identifique-o no título. Use title para veículo, estilo e duração estimada. "
             "Use direction para uma ou duas linhas de direção de voz e trilha. Use text só para palavras faladas, "
@@ -1578,7 +1578,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         key = os.environ.get("GROQ_API_KEY", "").strip()
         if not key:
             self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {
-                "error": "Configure GROQ_API_KEY no servidor MasterAudio para gerar o roteiro com IA.",
+                "error": "Configure GROQ_API_KEY no servidor Make Videos para gerar o roteiro com IA.",
             })
             return
 
@@ -2345,7 +2345,7 @@ def run_server() -> None:
     port = int(os.environ.get("PORT", "8000"))
     ensure_schema()
     server = ThreadingHTTPServer(("127.0.0.1", port), AppHandler)
-    print(f"Master Audio server running at http://127.0.0.1:{port}")
+    print(f"Make Videos server running at http://127.0.0.1:{port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

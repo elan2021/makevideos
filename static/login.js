@@ -53,7 +53,7 @@ function showAuthenticatedUser(user) {
   requestOtpForm.hidden = true;
   verifyOtpForm.hidden = true;
   loggedInView.hidden = false;
-  loginSubtitle.textContent = "Sessão ativa na Master Audio.";
+  loginSubtitle.textContent = "Sessão ativa no Make Videos.";
   welcomeSummary.textContent = `Bem-vindo, ${user.ownerName}! Estabelecimento "${user.establishmentName}" conectado.`;
 }
 

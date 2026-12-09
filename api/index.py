@@ -44,7 +44,7 @@ class handler(AppHandler):
         expected = base64.b64encode(f"masteraudio:{password}".encode())
         if scheme.lower() != "basic" or not hmac.compare_digest(supplied.encode(), expected):
             self.send_response(HTTPStatus.UNAUTHORIZED)
-            self.send_header("WWW-Authenticate", 'Basic realm="MasterAudio", charset="UTF-8"')
+            self.send_header("WWW-Authenticate", 'Basic realm="Make Videos", charset="UTF-8"')
             self.send_header("Content-Length", "0")
             self.end_headers()
             return False
@@ -62,7 +62,7 @@ class handler(AppHandler):
         token = os.environ.get("MASTERAUDIO_WORKER_TOKEN", "").strip()
         endpoint = urlsplit(url)
         if endpoint.scheme != "https" or not endpoint.hostname or not token:
-            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "O serviço de mídia do MasterAudio ainda não está conectado."})
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "O serviço de mídia do Make Videos ainda não está conectado."})
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
