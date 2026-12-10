@@ -1660,8 +1660,17 @@ class AppHandler(SimpleHTTPRequestHandler):
         }
         allow_questions = not finish and len(messages) < 23
         next_step = (
-            "Se faltar algo que mude o anúncio, faça uma pergunta curta em pending e deixe text vazio. "
-            "Pergunte uma coisa por vez e aproveite tudo que o cliente já respondeu. "
+            "Se faltar uma informação necessária, faça uma pergunta curta em pending e deixe text vazio. "
+            "Use esta ordem de triagem e pule o que já estiver claro na conversa: "
+            "primeiro, descubra se é anúncio de produtos, aviso/informação, evento ou outro tipo de anúncio. "
+            "Se for sobre produtos, pergunte quais itens entram e se há preços a divulgar, quando esses dados faltarem. "
+            "Se for aviso ou informação, pergunte o que o público precisa saber ou fazer, se isso ainda estiver vago. "
+            "Em caso de oferta ou promoção sem período informado, pergunte antes de escrever: "
+            "'A promoção tem data de validade? Se tiver, até quando?' "
+            "Uma data ou período já informado conta como resposta, inclusive termos como neste sábado. "
+            "Se a pessoa disser que não há validade, que ainda não sabe ou que prefere omitir, siga sem prazo. "
+            "Para anúncio sem promoção, não pergunte sobre validade de oferta. "
+            "Pergunte uma coisa por vez e use o que o cliente já respondeu. "
             "Quando houver dados suficientes, preencha text e deixe pending vazio. "
             if allow_questions else
             "Entregue o roteiro agora com o que já foi informado. Use os padrões quando necessário. "
@@ -1674,8 +1683,8 @@ class AppHandler(SimpleHTTPRequestHandler):
             "Sem controles preenchidos, aceite as preferências ditas na conversa ou sugira uma opção. "
             "Se o cliente delegar a escolha, use cerca de 30 segundos e escolha o estilo pelo assunto. "
             "Use som de loja por padrão, salvo pedido de carro de som. Nunca repita uma pergunta respondida "
-            "ou peça configuração de campos da interface. Não exija endereço, validade ou ponto de referência "
-            "para um anúncio que pode ser escrito com os dados disponíveis. "
+            "ou peça configuração de campos da interface. Endereço e ponto de referência só entram na conversa "
+            "quando forem relevantes para o anúncio. Pergunte sobre validade conforme a triagem abaixo. "
             + next_step
             + "Não invente preços, datas, endereços, unidade de venda ou condições. "
             "Se houver um roteiro para revisão, aplique o pedido atual preservando os dados confirmados. "
