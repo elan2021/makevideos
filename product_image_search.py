@@ -94,10 +94,11 @@ def search_white_product_images(query):
     @browser(headless=True, output=None, close_on_crash=True, raise_exception=True,
              create_error_logs=False, **browser_options)
     def search(driver, name):
-        params = urlencode({"q": f"{name} produto fundo branco", "setlang": "pt-br"})
-        driver.get("https://www.bing.com/images/search?" + params)
-        driver.select("a.iusc[m], img.mimg", wait=6)
-        return driver.run_js("""
+        for phrase in (f"{name} produto fundo branco", name):
+            params = urlencode({"q": phrase, "setlang": "pt-br"})
+            driver.get("https://www.bing.com/images/search?" + params)
+            driver.select("a.iusc[m], img.mimg", wait=4)
+            page = driver.run_js("""
             return {
               path: location.pathname,
               candidates: Array.from(document.querySelectorAll("a.iusc[m], img.mimg"))
@@ -114,7 +115,12 @@ def search_white_product_images(query):
                     .map(thumbnail => ({thumbnail, title}));
                 })
             };
-        """, timeout=6)
+            """, timeout=6)
+            if not page or page["path"] != "/images/search":
+                return page
+            if any(_is_bing_thumbnail(item["thumbnail"]) for item in page["candidates"]):
+                return page
+        return page
 
     page = search(query)
     if not page or page["path"] != "/images/search":
