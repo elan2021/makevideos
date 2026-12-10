@@ -54,8 +54,8 @@ image = (
     )
     .add_local_dir(REELFORGE / "remotion/src", "/opt/reelforge/remotion/src", copy=True)
     .add_local_file(REELFORGE / "remotion/build-theme-editor.mjs", "/opt/reelforge/remotion/build-theme-editor.mjs", copy=True)
+    .add_local_file(REELFORGE / "remotion/tsconfig.json", "/opt/reelforge/remotion/tsconfig.json", copy=True)
     .run_commands("node build-theme-editor.mjs > /opt/reelforge/remotion/theme-live.js")
-    .add_local_file(REELFORGE / "remotion/tsconfig.json", "/opt/reelforge/remotion/tsconfig.json")
     .add_local_file(REELFORGE / "remotion/remotion.config.ts", "/opt/reelforge/remotion/remotion.config.ts")
     .add_local_file(REELFORGE / "examples/example-retail/acougue/carne-bovina.png",
                     "/opt/reelforge/examples/example-retail/acougue/carne-bovina.png")
