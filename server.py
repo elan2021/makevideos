@@ -862,6 +862,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                     clean["was"] = item["was"]
                 if item.get("badge"):
                     clean["badge"] = str(item["badge"]).strip()[:30]
+                if template == "Acougue" and data.get("themeId") and "visualLayout" in item:
+                    clean["visualLayout"] = item["visualLayout"]
                 clean_offers.append(clean)
             if not clean_offers:
                 raise ValueError("Nenhum produto válido foi informado.")
@@ -1325,6 +1327,9 @@ class AppHandler(SimpleHTTPRequestHandler):
                 skin, files = theme_packages.snapshot_for_render(
                     THEMES_DIR, theme_id, layout_overrides=data.get("themeLayout"),
                 )
+                for offer in spec["offers"]:
+                    if "visualLayout" in offer:
+                        theme_packages.validate_offer_layout(offer["visualLayout"], skin)
                 spec.update(visualTheme=skin, themeFiles=files, soundEffects=skin["soundEffects"])
         except FileNotFoundError:
             self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Tema importado não encontrado."})

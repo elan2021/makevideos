@@ -101,19 +101,17 @@ function createStudioPreview({ host, still, placeholder, toggle }) {
       if (!active?.details || !player) return;
       const itemsForPreview = offers.slice(0, 20);
       const selectedOffers = editing ? itemsForPreview.slice(editor.offerIndex(), editor.offerIndex() + 1) : itemsForPreview;
-      const items = selectedOffers.map(({ name, price, size, unit }) => ({ name, price, size, unit }));
+      const items = selectedOffers.map(({ name, price, size, unit, editorKey }) => ({
+        name, price, size, unit, visualLayout: editor.layout(editorKey),
+      }));
       const photos = selectedOffers.map(({ imageData }) => imageData || undefined);
       if (!items.length) {
-        items.push({ name: "Produto de teste", price: 0, unit: "un." });
+        items.push({ name: "Produto de teste", price: 0, unit: "un.", visualLayout: editor.layout() });
         photos.push("/api/themes/preview-product");
       }
       const { settings, id, art, l1Layers, transitionPalette } = active.details;
-      const layout = { ...settings.layout };
-      for (const [layer, overrides] of Object.entries(editor.layout(id))) {
-        layout[layer] = { ...layout[layer], ...overrides };
-      }
       player.draw({
-        theme: { ...settings, layout, themeId: id, l1Layers, transitionPalette }, art, offers: items, photos, format,
+        theme: { ...settings, themeId: id, l1Layers, transitionPalette }, art, offers: items, photos, format,
         brand: brand.trim() || "Minha loja", logo: media.logo, badge: media.badge,
         playing: playing && !editing && visible && !document.hidden,
       }, active.onReady, active.onError);
@@ -194,7 +192,9 @@ function createStudioPreview({ host, still, placeholder, toggle }) {
       updateControls();
       schedule();
     },
-    getLayout() { return structuredClone(editor.layout(theme?.id)); },
+    getOfferLayout(editorKey) {
+      return theme ? structuredClone(editor.layout(editorKey)) : {};
+    },
     setAsset(key, file) {
       if (media[key]) URL.revokeObjectURL(media[key]);
       media[key] = file ? URL.createObjectURL(file) : undefined;

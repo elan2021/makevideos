@@ -476,7 +476,7 @@ function studioOfferUnit(offer) {
 
 function getVideoOffers({ forScript = false } = {}) {
   return products
-    .map((offer) => ({ ...offer, name: offer.name.trim(), price: parsePrice(offer.price),
+    .map((offer) => ({ ...offer, editorKey: offer, name: offer.name.trim(), price: parsePrice(offer.price),
       unit: studioOfferUnit(offer) || (forScript ? "" : "un."),
     }))
     .filter((offer) => offer.name && Number.isFinite(offer.price));
@@ -585,12 +585,12 @@ async function generateReelForgeVideo() {
     brand: videoBrand.value.trim() || "Minha loja",
     title: videoTitle.value.trim() || "Ofertas da semana",
   };
-  if (selectedThemeId) {
-    payload.themeId = selectedThemeId;
-    const layout = studioPreview.getLayout();
-    if (Object.keys(layout).length) payload.themeLayout = layout;
-  }
-  payload.offers = getVideoOffers();
+  if (selectedThemeId) payload.themeId = selectedThemeId;
+  payload.offers = getVideoOffers().map(({ editorKey, ...offer }) => {
+    if (!selectedThemeId) return offer;
+    const visualLayout = studioPreview.getOfferLayout(editorKey);
+    return Object.keys(visualLayout).length ? { ...offer, visualLayout } : offer;
+  });
   if (!payload.offers.length) {
     showVideoFeedback("error", "Adicione pelo menos um produto com nome e preço.", "products");
     focusEditorField(productCards.querySelector("input[data-field=name]") || addProductBtn);

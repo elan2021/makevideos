@@ -45,6 +45,25 @@ def animation_options():
     return [{"id": key, **details} for key, details in ANIMATIONS.items()]
 
 
+def _validate_layout(layout, extra_layout=()):
+    if not isinstance(layout, dict) or layout.keys() - (BOXES | set(extra_layout)):
+        raise ValueError("O layout contém um elemento desconhecido.")
+    fields = LAYOUT_LIMITS
+    for key, box in layout.items():
+        allowed = set(fields) if key in TEXT else set(fields) - {"fontSize"}
+        if key == "product":
+            allowed.add("zIndex")
+        if not isinstance(box, dict) or box.keys() - allowed:
+            raise ValueError(f"Posição inválida para {key}.")
+        for field, value in box.items():
+            if field == "zIndex":
+                if type(value) is not int or value not in (-1, 0):
+                    raise ValueError("Use -1 ou 0 em product.zIndex.")
+                continue
+            low, high = fields[field]
+            if type(value) not in (int, float) or not low <= value <= high or not math.isfinite(value):
+                raise ValueError(f"Valor inválido em {key}.{field}.")
+
 def _manifest(data, extra_layout=()):
     if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1:
         raise ValueError("O theme.json precisa declarar a versão 1.")
@@ -67,23 +86,7 @@ def _manifest(data, extra_layout=()):
         raise ValueError("Use cores no formato #RRGGBB para ink, price e unit.")
 
     layout = data.get("layout", {})
-    if not isinstance(layout, dict) or layout.keys() - (BOXES | set(extra_layout)):
-        raise ValueError("O layout contém um elemento desconhecido.")
-    fields = LAYOUT_LIMITS
-    for key, box in layout.items():
-        allowed = set(fields) if key in TEXT else set(fields) - {"fontSize"}
-        if key == "product":
-            allowed.add("zIndex")
-        if not isinstance(box, dict) or box.keys() - allowed:
-            raise ValueError(f"Posição inválida para {key}.")
-        for field, value in box.items():
-            if field == "zIndex":
-                if type(value) is not int or value not in (-1, 0):
-                    raise ValueError("Use -1 ou 0 em product.zIndex.")
-                continue
-            low, high = fields[field]
-            if type(value) not in (int, float) or not low <= value <= high or not math.isfinite(value):
-                raise ValueError(f"Valor inválido em {key}.{field}.")
+    _validate_layout(layout, extra_layout)
 
     sound = data.get("soundEffects", True)
     if not isinstance(sound, bool):
@@ -414,6 +417,10 @@ def save_adjustments(root, theme_id, settings, revision):
             pending.write_text(json.dumps(changed, ensure_ascii=False, indent=2), encoding="utf-8")
             pending.replace(folder / "theme.json")
         return _editable_theme(changed)
+
+
+def validate_offer_layout(layout, skin):
+    _validate_layout(layout, l1_layers.ADJUSTABLE if skin.get("l1Layers") else ())
 
 
 def snapshot_for_render(root, theme_id, *, adjustments=None, layout_overrides=None):

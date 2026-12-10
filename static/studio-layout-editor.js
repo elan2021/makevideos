@@ -37,10 +37,17 @@ function createStudioLayoutEditor(host, { onToggle, onChange }) {
   let theme;
   let editing = false;
   let gesture;
-  let offerNames = "";
+  const sampleOffer = {};
+  let products = [];
 
-  function layout(id = theme?.id) {
-    return drafts.get(id) || {};
+  function layout(offer = products[Number(offers.value)]?.editorKey || sampleOffer) {
+    return drafts.get(theme?.id)?.get(offer) || {};
+  }
+
+  function saveLayout(draft) {
+    if (!drafts.has(theme.id)) drafts.set(theme.id, new WeakMap());
+    const offer = products[Number(offers.value)]?.editorKey || sampleOffer;
+    drafts.get(theme.id).set(offer, draft);
   }
 
   function box(layer = layers.value) {
@@ -174,7 +181,7 @@ function createStudioLayoutEditor(host, { onToggle, onChange }) {
     }
     if (Object.keys(existing).length) draft[layer] = existing;
     else delete draft[layer];
-    drafts.set(theme.id, draft);
+    saveLayout(draft);
     updateSelection();
     onChange();
   }
@@ -209,7 +216,7 @@ function createStudioLayoutEditor(host, { onToggle, onChange }) {
         if (product.zIndex === (theme.settings.layout.product?.zIndex ?? 0)) delete product.zIndex;
         if (Object.keys(product).length) draft.product = product;
         else delete draft.product;
-        drafts.set(theme.id, draft);
+        saveLayout(draft);
         updateSelection();
         onChange();
       });
@@ -221,7 +228,10 @@ function createStudioLayoutEditor(host, { onToggle, onChange }) {
 
   button.addEventListener("click", () => onToggle(!editing));
   layers.addEventListener("change", drawFields);
-  offers.addEventListener("change", onChange);
+  offers.addEventListener("change", () => {
+    drawFields();
+    onChange();
+  });
   reset.addEventListener("click", () => {
     delete layout()[layers.value];
     drawFields();
@@ -308,7 +318,7 @@ function createStudioLayoutEditor(host, { onToggle, onChange }) {
       offers.value = "0";
       drawFields();
     },
-    sync(active, available, products) {
+    sync(active, available, nextProducts) {
       editing = active;
       if (!editing) gesture = null;
       frame.classList.toggle("studio-is-editing", editing);
@@ -316,15 +326,21 @@ function createStudioLayoutEditor(host, { onToggle, onChange }) {
       button.textContent = editing ? "Concluir edição" : "Editar prévia";
       button.setAttribute("aria-expanded", String(editing));
       panel.hidden = !editing;
-      const titles = products.map(({ name }) => name);
-      const signature = JSON.stringify(titles);
-      if (offerNames !== signature) {
-        const index = Number(offers.value);
-        offers.replaceChildren(...titles.map((name, i) => new Option(name, String(i))));
-        if (index < titles.length) offers.value = String(index);
-        offerNames = signature;
+      const index = Number(offers.value);
+      const current = products[index]?.editorKey;
+      const changed = products.length !== nextProducts.length || nextProducts.some(
+        ({ name, editorKey }, i) => name !== products[i]?.name || editorKey !== products[i]?.editorKey,
+      );
+      products = nextProducts;
+      if (changed) {
+        const nextIndex = products.findIndex(product => product.editorKey === current);
+        offers.replaceChildren(...products.map(({ name }, i) => new Option(name, String(i))));
+        if (products.length) {
+          offers.value = String(nextIndex >= 0 ? nextIndex : Math.min(index, products.length - 1));
+        }
+        if (editing) drawFields();
       }
-      offerField.hidden = titles.length < 2;
+      offerField.hidden = products.length < 2;
       updateSelection();
     },
     offerIndex: () => Number(offers.value),
