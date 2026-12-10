@@ -52,8 +52,9 @@ image = (
         "options=SessionOptions(); options.intra_op_num_threads=4; options.inter_op_num_threads=1; "
         "new_session('birefnet-general-lite', sess_opts=options, providers=['CPUExecutionProvider'])\""
     )
-    .add_local_dir(REELFORGE / "remotion/src", "/opt/reelforge/remotion/src")
-    .add_local_file(REELFORGE / "remotion/build-theme-editor.mjs", "/opt/reelforge/remotion/build-theme-editor.mjs")
+    .add_local_dir(REELFORGE / "remotion/src", "/opt/reelforge/remotion/src", copy=True)
+    .add_local_file(REELFORGE / "remotion/build-theme-editor.mjs", "/opt/reelforge/remotion/build-theme-editor.mjs", copy=True)
+    .run_commands("node build-theme-editor.mjs > /opt/reelforge/remotion/theme-live.js")
     .add_local_file(REELFORGE / "remotion/tsconfig.json", "/opt/reelforge/remotion/tsconfig.json")
     .add_local_file(REELFORGE / "remotion/remotion.config.ts", "/opt/reelforge/remotion/remotion.config.ts")
     .add_local_file(REELFORGE / "examples/example-retail/acougue/carne-bovina.png",

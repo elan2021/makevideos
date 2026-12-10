@@ -9,7 +9,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-MAX_CANDIDATES = 30
+MAX_CANDIDATES = 48
 MAX_RESULTS = 8
 MAX_IMAGE_BYTES = 1024 * 1024
 
@@ -17,7 +17,7 @@ MAX_IMAGE_BYTES = 1024 * 1024
 def _is_bing_thumbnail(url):
     parsed = urlsplit(url)
     return (
-        parsed.scheme == "https" and parsed.path == "/th"
+        parsed.scheme == "https" and parsed.path in {"/th", "/th/id"}
         and parsed.username is None and parsed.password is None and parsed.port in (None, 443)
         and (parsed.hostname == "th.bing.com" or re.fullmatch(r"tse?\d+\.mm\.bing\.net", parsed.hostname or ""))
     )
@@ -96,18 +96,22 @@ def search_white_product_images(query):
     def search(driver, name):
         params = urlencode({"q": f"{name} produto fundo branco", "setlang": "pt-br"})
         driver.get("https://www.bing.com/images/search?" + params)
-        driver.select("a.iusc[m]", wait=4)
+        driver.select("a.iusc[m], img.mimg", wait=6)
         return driver.run_js("""
             return {
               path: location.pathname,
-              candidates: Array.from(document.querySelectorAll("a.iusc[m]"))
-                .flatMap(card => {
+              candidates: Array.from(document.querySelectorAll("a.iusc[m], img.mimg"))
+                .flatMap(node => {
+                  const image = node.matches("img") ? node : node.querySelector("img");
+                  const card = node.closest("a.iusc");
+                  let data = {};
                   try {
-                    const data = JSON.parse(card.getAttribute("m"));
-                    return data.turl ? [{thumbnail: data.turl, title: data.t || card.querySelector("img")?.alt || ""}] : [];
-                  } catch {
-                    return [];
-                  }
+                    data = JSON.parse(card?.getAttribute("m") || "{}") || {};
+                  } catch {}
+                  const title = data.t || image?.alt || "";
+                  const sources = [data.turl, image?.getAttribute("data-src"), image?.currentSrc];
+                  return sources.filter(url => typeof url === "string" && url.startsWith("https://"))
+                    .map(thumbnail => ({thumbnail, title}));
                 })
             };
         """, timeout=6)
@@ -115,7 +119,16 @@ def search_white_product_images(query):
     page = search(query)
     if not page or page["path"] != "/images/search":
         raise RuntimeError("O Bing não abriu a página de resultados.")
-    candidates = {item["thumbnail"]: item for item in page["candidates"]}
+    candidates = {item["thumbnail"]: item for item in page["candidates"] if _is_bing_thumbnail(item["thumbnail"])}
+    if not candidates:
+        raise RuntimeError("O Bing não forneceu miniaturas reconhecíveis.")
+    results = []
     with ThreadPoolExecutor(max_workers=6) as pool:
-        checked = pool.map(_white_thumbnail, list(candidates.values())[:MAX_CANDIDATES])
-        return [item for item in checked if item is not None][:MAX_RESULTS]
+        batch = list(candidates.values())[:MAX_CANDIDATES]
+        for start in range(0, len(batch), 12):
+            checked = pool.map(_white_thumbnail, batch[start:start + 12])
+            results.extend(item for item in checked if item is not None)
+            if len(results) >= MAX_RESULTS:
+                break
+    print(f"[Bing Imagens] {len(candidates)} miniaturas encontradas; {len(results)} passaram pelo filtro.")
+    return results[:MAX_RESULTS]

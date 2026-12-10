@@ -33,6 +33,9 @@ def theme_editor_bundle(reelforge):
 
 @cache
 def _build_theme_editor(reelforge):
+    prebuilt = reelforge / "remotion" / "theme-live.js"
+    if prebuilt.is_file():
+        return prebuilt.read_bytes()
     node = _node_command(reelforge)
     build = reelforge / "remotion" / "build-theme-editor.mjs"
     if not node or not build.is_file():

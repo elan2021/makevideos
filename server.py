@@ -1,4 +1,5 @@
 import base64
+import gzip
 import io
 import json
 import os
@@ -1249,7 +1250,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         try:
             if theme_id:
                 body, mime = theme_packages.read_art(THEMES_DIR, theme_id, layer, version)
-            elif self.path == "/theme-live.js":
+            elif urlsplit(self.path).path == "/theme-live.js":
                 body, mime = theme_editor_bundle(REELFORGE_ROOT), "text/javascript; charset=utf-8"
             else:
                 body, mime = sample_photo(REELFORGE_ROOT).read_bytes(), "image/png"
@@ -1260,8 +1261,18 @@ class AppHandler(SimpleHTTPRequestHandler):
             print(f"[Ajustes] {exc}")
             self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Não foi possível abrir a prévia interativa."})
             return
+        is_script = mime.startswith("text/javascript")
+        use_gzip = is_script and re.search(
+            r"(?:^|,)\s*gzip\s*(?:,|$)", self.headers.get("Accept-Encoding", ""), re.I
+        )
+        if use_gzip:
+            body = gzip.compress(body, compresslevel=5, mtime=0)
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", mime)
+        if is_script:
+            self.send_header("Vary", "Accept-Encoding")
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()

@@ -333,6 +333,8 @@ class handler(AppHandler):
             return
 
         headers = {"Authorization": f"Bearer {token}"}
+        if urlsplit(self.path).path == "/theme-live.js":
+            headers["Accept-Encoding"] = self.headers.get("Accept-Encoding", "identity")
         for name in ("Content-Type", "Range", "If-None-Match", "If-Modified-Since"):
             if self.headers.get(name):
                 headers[name] = self.headers[name]
@@ -357,7 +359,8 @@ class handler(AppHandler):
                         self._send_json(503, {"error": "Não foi possível registrar a geração. Tente novamente."})
                         return
                 self.send_response(response.code)
-                for name in ("Content-Type", "Content-Disposition", "Content-Range", "Accept-Ranges", "ETag", "Last-Modified", "Location"):
+                for name in ("Content-Type", "Content-Encoding", "Vary", "Content-Disposition", "Content-Range",
+                             "Accept-Ranges", "ETag", "Last-Modified", "Location"):
                     value = response.headers.get(name)
                     if name == "Location" and value and re.fullmatch(r"/download/[a-f0-9]{32}/\d{1,12}/[a-f0-9]{64}", value):
                         value = url + value
