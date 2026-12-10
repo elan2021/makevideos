@@ -11,13 +11,27 @@ function createStudioPreview({ host, still, placeholder, toggle }) {
   let stopWatching = () => {};
   let offers = [];
   let brand = "";
+  let format = "9:16";
   let playing = !preference.matches;
   let visible = true;
   let ready = false;
+  let editing = false;
+  const editor = createStudioLayoutEditor(host, { onToggle: setEditing, onChange: schedule });
+
+  function setEditing(active) {
+    if (editing === active || (active && (!ready || !visible))) return;
+    editing = active;
+    if (player) {
+      player.dispose();
+      player = window.mountStudioPreview(host);
+    }
+    updateControls();
+    schedule();
+  }
 
   function updateControls() {
     const action = playing ? "Pausar prévia" : "Reproduzir prévia";
-    toggle.hidden = !ready || !visible;
+    toggle.hidden = !ready || !visible || editing;
     toggle.setAttribute("aria-label", action);
     toggle.title = action;
     toggle.dataset.paused = String(!playing);
@@ -27,6 +41,7 @@ function createStudioPreview({ host, still, placeholder, toggle }) {
     still.setAttribute("aria-hidden", String(ready));
     placeholder.hidden = ready || !still.hidden;
     host.setAttribute("aria-label", theme ? `Prévia animada — ${theme.name}` : "Prévia animada das ofertas");
+    editor.sync(editing && ready && visible, ready && visible, offers.slice(0, 20));
   }
 
   function waitForArtwork(current) {
@@ -84,7 +99,8 @@ function createStudioPreview({ host, still, placeholder, toggle }) {
       frame = 0;
       const active = theme;
       if (!active?.details || !player) return;
-      const selectedOffers = offers.slice(0, 20);
+      const itemsForPreview = offers.slice(0, 20);
+      const selectedOffers = editing ? itemsForPreview.slice(editor.offerIndex(), editor.offerIndex() + 1) : itemsForPreview;
       const items = selectedOffers.map(({ name, price, size, unit }) => ({ name, price, size, unit }));
       const photos = selectedOffers.map(({ imageData }) => imageData || undefined);
       if (!items.length) {
@@ -92,10 +108,14 @@ function createStudioPreview({ host, still, placeholder, toggle }) {
         photos.push("/api/themes/preview-product");
       }
       const { settings, id, art, l1Layers, transitionPalette } = active.details;
+      const layout = { ...settings.layout };
+      for (const [layer, overrides] of Object.entries(editor.layout(id))) {
+        layout[layer] = { ...layout[layer], ...overrides };
+      }
       player.draw({
-        theme: { ...settings, themeId: id, l1Layers, transitionPalette }, art, offers: items, photos,
+        theme: { ...settings, layout, themeId: id, l1Layers, transitionPalette }, art, offers: items, photos, format,
         brand: brand.trim() || "Minha loja", logo: media.logo, badge: media.badge,
-        playing: playing && visible && !document.hidden,
+        playing: playing && !editing && visible && !document.hidden,
       }, active.onReady, active.onError);
     });
   }
@@ -105,6 +125,8 @@ function createStudioPreview({ host, still, placeholder, toggle }) {
     themeRequest?.abort();
     stopWatching();
     ready = false;
+    editing = false;
+    editor.bind(null);
     if (player) { player.dispose(); player = null; }
     theme = id ? { id, name } : null;
     if (thumbnail) still.src = thumbnail;
@@ -122,6 +144,8 @@ function createStudioPreview({ host, still, placeholder, toggle }) {
       if (theme !== current) return;
       stopWatching();
       ready = false;
+      editing = false;
+      editor.bind(null);
       current.details = null;
       if (player) { player.dispose(); player = null; }
       placeholder.textContent = "Não foi possível abrir a prévia animada.";
@@ -134,6 +158,7 @@ function createStudioPreview({ host, still, placeholder, toggle }) {
       ]);
       if (theme !== current) return;
       current.details = details;
+      editor.bind(details);
       player = window.mountStudioPreview(host);
       schedule();
     } catch (error) {
@@ -156,8 +181,20 @@ function createStudioPreview({ host, still, placeholder, toggle }) {
 
   return {
     select,
-    update(nextOffers, nextBrand) { offers = nextOffers; brand = nextBrand; schedule(); },
-    setVisible(value) { visible = value; updateControls(); schedule(); },
+    update(nextOffers, nextBrand, nextFormat) {
+      offers = nextOffers;
+      brand = nextBrand;
+      format = nextFormat;
+      updateControls();
+      schedule();
+    },
+    setVisible(value) {
+      visible = value;
+      if (!visible && editing) setEditing(false);
+      updateControls();
+      schedule();
+    },
+    getLayout() { return structuredClone(editor.layout(theme?.id)); },
     setAsset(key, file) {
       if (media[key]) URL.revokeObjectURL(media[key]);
       media[key] = file ? URL.createObjectURL(file) : undefined;

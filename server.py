@@ -1322,7 +1322,9 @@ class AppHandler(SimpleHTTPRequestHandler):
             spec = self._build_reelforge_spec(template, data)
             self._reelforge_composition(template, video_format)
             if theme_id:
-                skin, files = theme_packages.snapshot_for_render(THEMES_DIR, theme_id)
+                skin, files = theme_packages.snapshot_for_render(
+                    THEMES_DIR, theme_id, layout_overrides=data.get("themeLayout"),
+                )
                 spec.update(visualTheme=skin, themeFiles=files, soundEffects=skin["soundEffects"])
         except FileNotFoundError:
             self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Tema importado não encontrado."})

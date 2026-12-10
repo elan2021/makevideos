@@ -416,11 +416,21 @@ def save_adjustments(root, theme_id, settings, revision):
         return _editable_theme(changed)
 
 
-def snapshot_for_render(root, theme_id, *, adjustments=None):
+def snapshot_for_render(root, theme_id, *, adjustments=None, layout_overrides=None):
     with _theme_files:
         theme = get_theme(root, theme_id)
         if adjustments is not None:
             theme = _with_adjustments(theme, adjustments)
+        if layout_overrides is not None:
+            if not isinstance(layout_overrides, dict) or len(layout_overrides) > 64 or any(
+                not isinstance(box, dict) for box in layout_overrides.values()
+            ):
+                raise ValueError("Os ajustes da prévia são inválidos.")
+            layout = dict(theme["layout"])
+            for layer, box in layout_overrides.items():
+                layout[layer] = {**layout.get(layer, {}), **box}
+            settings = _editable_theme(theme)["settings"]
+            theme = _with_adjustments(theme, {**settings, "layout": layout})
         art = {key: "theme-" + filename if filename else None for key, filename in theme["art"].items()}
         files = {art[key]: (root / theme_id / filename).read_bytes()
                  for key, filename in theme["art"].items() if filename}

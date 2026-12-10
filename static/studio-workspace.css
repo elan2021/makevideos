@@ -331,6 +331,32 @@
 #studioMotionPreview { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 #studioMotionPreview.studio-preview-ready { opacity: 1; }
 #studioMotionPreview img { object-fit: fill; max-width: none; }
+.studio-is-editing { touch-action: none; }
+.studio-is-editing #studioMotionPreview { pointer-events: auto; }
+.studio-is-editing [data-theme-layer], .studio-is-editing [data-l1-part] { cursor: move; }
+.studio-layout-selection {
+  position: absolute; z-index: 3; pointer-events: none; border: 1px solid #f8cf68;
+  outline: 1px solid #151a25; box-sizing: border-box;
+}
+.studio-layout-handle {
+  position: absolute; right: -3px; bottom: -3px; width: 18px; height: 18px;
+  border: 1px solid #131922; border-radius: 4px; background: #f8cf68;
+  pointer-events: auto; cursor: nwse-resize;
+}
+.studio-layout-controls { padding: 12px 16px; border-bottom: 1px solid #333e4b; }
+.studio-layout-selects, .studio-layout-fields {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+  margin-bottom: 8px;
+}
+.studio-layout-controls label { display: grid; align-content: start; min-width: 0; gap: 4px; color: #e0e4e7; font-size: 12px; }
+.studio-layout-controls :is(input, select) {
+  min-width: 0; width: 100%; padding: 6px; border: 1px solid #657080; border-radius: 5px;
+  background: #111822; color: #f4f5f6; font: inherit; font-size: 14px;
+}
+.studio-layout-controls :is(input, select):focus-visible, #studioLayoutToggle:focus-visible {
+  outline: 2px solid #f8cf68; outline-offset: 2px;
+}
+#studioLayoutToggle { margin-bottom: 9px; }
 .studio-monitor-tools { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 #studioMotionToggle { display: grid; width: 32px; height: 30px; place-items: center; border: 1px solid #657080; border-radius: 5px; color: #fffbed; background: #293342; cursor: pointer; }
 #studioMotionToggle span { display: block; width: 11px; height: 12px; border-inline: 3px solid currentColor; }

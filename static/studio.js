@@ -257,7 +257,7 @@ function setVideoLoading(isLoading, label = "") {
 function updateOutputSummary() {
   const offers = getVideoOffers();
   const count = offers.length;
-  studioPreview.update(offers, videoBrand.value);
+  studioPreview.update(offers, videoBrand.value, videoFormat.value);
   outputProducts.textContent = count ? String(count) : "Nenhum adicionado";
   outputVoice.textContent = voiceSelection ? voiceSelection.name || voiceSelection.id : "Selecione na etapa de locução";
   document.getElementById("monitorFormat").textContent = videoFormat.value;
@@ -585,7 +585,11 @@ async function generateReelForgeVideo() {
     brand: videoBrand.value.trim() || "Minha loja",
     title: videoTitle.value.trim() || "Ofertas da semana",
   };
-  if (selectedThemeId) payload.themeId = selectedThemeId;
+  if (selectedThemeId) {
+    payload.themeId = selectedThemeId;
+    const layout = studioPreview.getLayout();
+    if (Object.keys(layout).length) payload.themeLayout = layout;
+  }
   payload.offers = getVideoOffers();
   if (!payload.offers.length) {
     showVideoFeedback("error", "Adicione pelo menos um produto com nome e preço.", "products");
