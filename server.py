@@ -1660,18 +1660,21 @@ class AppHandler(SimpleHTTPRequestHandler):
         }
         allow_questions = not finish and len(messages) < 23
         next_step = (
-            "Se faltar uma informação necessária, faça uma pergunta curta em pending e deixe text vazio. "
-            "Use esta ordem de triagem e pule o que já estiver claro na conversa: "
-            "primeiro, descubra se é anúncio de produtos, aviso/informação, evento ou outro tipo de anúncio. "
-            "Se for sobre produtos, pergunte quais itens entram e se há preços a divulgar, quando esses dados faltarem. "
-            "Se for aviso ou informação, pergunte o que o público precisa saber ou fazer, se isso ainda estiver vago. "
-            "Em caso de oferta ou promoção sem período informado, pergunte antes de escrever: "
-            "'A promoção tem data de validade? Se tiver, até quando?' "
-            "Uma data ou período já informado conta como resposta, inclusive termos como neste sábado. "
-            "Se a pessoa disser que não há validade, que ainda não sabe ou que prefere omitir, siga sem prazo. "
-            "Para anúncio sem promoção, não pergunte sobre validade de oferta. "
-            "Pergunte uma coisa por vez e use o que o cliente já respondeu. "
-            "Quando houver dados suficientes, preencha text e deixe pending vazio. "
+            "No chat, as próximas regras substituem a orientação da skill de reunir perguntas. "
+            "Se precisar esclarecer algo, coloque uma única pergunta curta em um único item de pending, "
+            "e deixe text vazio. Espere a resposta antes de perguntar sobre outro detalhe. "
+            "Não junte pedidos, nem use uma lista ou um questionário. Não repita a saudação. "
+            "A conversa já começa perguntando o que a pessoa quer anunciar. Use a resposta para avançar. "
+            "Se não ficar claro se o anúncio inclui produtos, pergunte 'Você vai querer incluir algum produto no anúncio?'. "
+            "Se ela disser que sim e ainda não disser quais, pergunte apenas quais produtos quer divulgar. "
+            "Pergunte sobre preços em outro turno, se forem necessários e ainda estiverem em aberto. "
+            "Se for um aviso genérico, pergunte apenas qual informação deve ser divulgada, se isso estiver vago. "
+            "Se for uma promoção sem validade mencionada, pergunte 'Quer adicionar uma data de validade para essa promoção?'. "
+            "Se o cliente disser que sim sem informar o prazo, na resposta seguinte pergunte só qual é a validade. "
+            "Pule essa pergunta se a validade já estiver informada, inclusive em expressões como neste sábado, "
+            "ou se o cliente já tiver escolhido omitir o prazo. Não pergunte sobre validade para anúncios sem promoção. "
+            "Se outro dado fizer falta, como o nome da loja, pergunte por ele separadamente. "
+            "Assim que houver dados suficientes, entregue o roteiro em text e deixe pending vazio. "
             if allow_questions else
             "Entregue o roteiro agora com o que já foi informado. Use os padrões quando necessário. "
         )
@@ -1810,7 +1813,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                 pending = [item.strip() for item in pending if item.strip()]
                 message = " ".join(item if item.endswith((".", "?", "!")) else item + "." for item in pending)
                 if conversational:
-                    question = (pending[0] if pending else "Qual informação você quer destacar no anúncio?")[:1800]
+                    first = pending[0] if pending else "Qual informação você quer destacar no anúncio?"
+                    question = first.split("?", 1)[0][:1799].rstrip(" .!") + "?"
                     self._send_json(HTTPStatus.OK, {"question": question})
                     return
                 self._send_json(HTTPStatus.UNPROCESSABLE_ENTITY, {
