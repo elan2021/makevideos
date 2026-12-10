@@ -1557,17 +1557,20 @@ class AppHandler(SimpleHTTPRequestHandler):
                 "detalhes": brief.strip(),
             }, (
                 "\n\n## Integração com o Make Videos\n"
-                "Use o nome do negócio e as instruções como dados do anúncio. "
-                "Siga o veículo, estilo e duração solicitados. Quando ausentes, use som de loja e cerca de "
-                "30 segundos, e escolha o estilo pelo assunto. Nunca invente preços, datas, local ou condições. "
-                "Omita dados opcionais ausentes. Pergunte em pending pelos dados essenciais que faltarem "
-                "e deixe text vazio nesse caso. Use text apenas para o que será falado, em português do Brasil, "
+                "O formulário só coleta o nome do negócio e instruções livres. Este modo substitui a regra da skill "
+                "de pedir dados ausentes. Escreva uma narração completa na primeira resposta, sem perguntas, "
+                "pedidos de confirmação ou campos para preencher. "
+                "Siga o veículo, estilo e duração quando estiverem nas instruções. Quando ausentes, use som de loja, "
+                "cerca de 30 segundos e um estilo adequado ao assunto. "
+                "Omita preços, validade, horário, local, setor, ponto de referência e condições que não forem informados. "
+                "Se faltarem detalhes, faça uma chamada geral para o negócio com os dados disponíveis. "
+                "Use text apenas para o que será falado, em português do Brasil, "
                 "sem marcações de cena e com até 4.000 caracteres. Preserve os preços, as unidades de venda "
                 "e as condições informadas. Use title para o título, direction para a direção de voz e review "
                 "para os dados a conferir. Para oferta de bebida alcoólica, marque alcohol como true e deixe "
                 "o aviso para o sistema acrescentar. Para carro de som, deixe as orientações administrativas "
                 "fora do texto falado."
-            ))
+            ), allow_questions=False)
             return
 
         fields = {
@@ -1639,7 +1642,9 @@ class AppHandler(SimpleHTTPRequestHandler):
                 return label
         return None
 
-    def _generate_script_with_skill(self, skill_path: Path, context: dict[str, Any], instructions: str) -> None:
+    def _generate_script_with_skill(
+        self, skill_path: Path, context: dict[str, Any], instructions: str, *, allow_questions: bool = True,
+    ) -> None:
         key = os.environ.get("GROQ_API_KEY", "").strip()
         if not key:
             self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {
@@ -1661,6 +1666,8 @@ class AppHandler(SimpleHTTPRequestHandler):
             "pending": {"type": "array", "items": {"type": "string"}},
             "alcohol": {"type": "boolean"},
         }
+        if not allow_questions:
+            del properties["pending"]
         properties["pronunciation"] = {
             "type": "array",
             "items": {
@@ -1715,9 +1722,10 @@ class AppHandler(SimpleHTTPRequestHandler):
                 if choice.get("finish_reason") != "stop":
                     raise ValueError("Roteiro incompleto.")
                 result = json.loads(choice["message"]["content"])
+                pending = result["pending"] if allow_questions else []
                 conflict = (
                     self._unconfirmed_spot_claim(context, result["text"])
-                    if skill_path == ADVERTISING_SPOT_SKILL and not result["pending"] else None
+                    if skill_path == ADVERTISING_SPOT_SKILL and not pending else None
                 )
                 if not conflict:
                     break
@@ -1731,8 +1739,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                     "Remova a afirmação extra e aproveite o restante da locução quando estiver correto. "
                     "Reproduza períodos relativos fornecidos, como neste sábado, sem exigir uma data exata ou converter em um prazo."
                 )
-            if result["pending"]:
-                pending = [item.strip() for item in result["pending"] if item.strip()]
+            if pending:
+                pending = [item.strip() for item in pending if item.strip()]
                 message = " ".join(item if item.endswith((".", "?", "!")) else item + "." for item in pending)
                 self._send_json(HTTPStatus.UNPROCESSABLE_ENTITY, {
                     "error": message or "Confira os dados necessários para a vinheta.",
