@@ -40,15 +40,22 @@ function createStudioPreview({ host, still, placeholder, toggle }) {
       stopWatching();
       updateControls();
     };
+    const onImageError = ({ target }) => {
+      if (target.matches?.('[data-theme-layer="paper"], [data-l1-part="l1-fundo"]')) current.onError();
+    };
+    const timeout = setTimeout(current.onError, 20000);
     const observer = new MutationObserver(check);
     observer.observe(host, { childList: true, subtree: true });
     const resize = new ResizeObserver(check);
     resize.observe(host);
     host.addEventListener("load", check, true);
+    host.addEventListener("error", onImageError, true);
     stopWatching = () => {
+      clearTimeout(timeout);
       observer.disconnect();
       resize.disconnect();
       host.removeEventListener("load", check, true);
+      host.removeEventListener("error", onImageError, true);
       stopWatching = () => {};
     };
     check();
@@ -60,7 +67,10 @@ function createStudioPreview({ host, still, placeholder, toggle }) {
       loadPlayer = new Promise((resolve, reject) => {
         const script = document.createElement("script");
         script.src = "/theme-live.js";
-        script.onload = resolve;
+        script.onload = () => {
+          if (typeof window.mountStudioPreview === "function") resolve();
+          else script.onerror();
+        };
         script.onerror = () => { loadPlayer = null; script.remove(); reject(new Error("Editor visual indisponível.")); };
         document.head.append(script);
       });

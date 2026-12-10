@@ -62,7 +62,7 @@ image = (
     .add_local_file(REELFORGE / "scripts/voice.py", "/opt/reelforge/scripts/voice.py")
     .add_local_file(REELFORGE / "scripts/qwen_voice.py", "/opt/reelforge/scripts/qwen_voice.py")
     .add_local_python_source("server", "theme_packages", "l1_layers", "theme_palette", "theme_preview",
-                             "flyer_packages", "soundtracks", "product_cutout", "product_image_search")
+                             "flyer_packages", "soundtracks", "product_cutout", "product_image_search", "preview_delivery")
 )
 
 ALLOWED_ROUTES = re.compile(
@@ -85,6 +85,7 @@ def media_api():
     from threading import Lock
 
     import server
+    from preview_delivery import resolve_preview_path
 
     secret = os.environ["MASTERAUDIO_WORKER_TOKEN"]
     if len(secret) < 32 or not secret.isascii():
@@ -101,6 +102,14 @@ def media_api():
             if not super().parse_request():
                 return False
             path = urlsplit(self.path).path
+            if self.command == "GET" and path.startswith("/preview-resource/"):
+                resource = resolve_preview_path(secret, self.path)
+                if resource:
+                    self.path = resource
+                    self._serving_preview = True
+                    return True
+                self._send_json(403, {"error": "Link da prévia inválido ou expirado."})
+                return False
             if self.command == "GET" and re.fullmatch(r"/download/[a-f0-9]{32}/\d{1,12}/[a-f0-9]{64}", path):
                 _, _, job_id, expiry, signed = path.split("/")
                 if int(expiry) >= time.time() and hmac.compare_digest(signed, signature(job_id, expiry)):
@@ -138,6 +147,9 @@ def media_api():
             super().do_GET()
 
         def end_headers(self):
+            if getattr(self, "_serving_preview", False):
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Referrer-Policy", "no-referrer")
             if getattr(self, "_committing_catalog", False):
                 media.commit()
                 self._committing_catalog = False

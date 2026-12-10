@@ -19,6 +19,7 @@ if ROOT not in sys.path:
 from server import AppHandler
 import credits
 import login_otp
+from preview_delivery import signed_preview_path
 
 
 WORKER_ROUTES = re.compile(
@@ -323,6 +324,12 @@ class handler(AppHandler):
         if endpoint.scheme != "https" or not endpoint.hostname or not token:
             self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "O serviço de mídia do Make Videos ainda não está conectado."})
             return
+        if self.command == "GET" and (preview_path := signed_preview_path(token, self.path)):
+            self.send_response(HTTPStatus.TEMPORARY_REDIRECT)
+            self.send_header("Location", url + preview_path)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -333,8 +340,6 @@ class handler(AppHandler):
             return
 
         headers = {"Authorization": f"Bearer {token}"}
-        if urlsplit(self.path).path == "/theme-live.js":
-            headers["Accept-Encoding"] = self.headers.get("Accept-Encoding", "identity")
         for name in ("Content-Type", "Range", "If-None-Match", "If-Modified-Since"):
             if self.headers.get(name):
                 headers[name] = self.headers[name]
