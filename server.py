@@ -1541,8 +1541,12 @@ class AppHandler(SimpleHTTPRequestHandler):
         if self.headers.get_content_type() != "application/json":
             self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Envie os dados em JSON."})
             return
-        data = self._read_json_body(max_bytes=24_576)
+        data = self._read_json_body(max_bytes=128 * 1024)
         if data is None:
+            return
+
+        if data.get("mode") == "chat":
+            self._handle_spot_chat(data)
             return
 
         if data.get("mode") == "simple":
@@ -1627,6 +1631,59 @@ class AppHandler(SimpleHTTPRequestHandler):
             "O aviso administrativo sobre conferir regras de carro de som é exibido na interface, fora do texto falado."
         ))
 
+    def _handle_spot_chat(self, data: dict[str, Any]) -> None:
+        messages = data.get("messages")
+        tone = data.get("tone", "")
+        duration = data.get("duration")
+        finish = data.get("finish", False)
+        draft = data.get("draft", "")
+        if (not isinstance(messages, list) or not 1 <= len(messages) <= 23 or len(messages) % 2 == 0
+                or tone not in ("", "varejo", "impacto", "institucional")
+                or (duration is not None and (type(duration) is not int or not 5 <= duration <= 180))
+                or type(finish) is not bool or not isinstance(draft, str) or len(draft) > 4000):
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Confira a conversa, o estilo e a duração."})
+            return
+
+        history = []
+        for index, message in enumerate(messages):
+            role = "cliente" if index % 2 == 0 else "assistente"
+            if not isinstance(message, str) or not 1 <= len(message.strip()) <= 1800:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Cada mensagem deve ter até 1.800 caracteres."})
+                return
+            history.append({"autor": role, "mensagem": message.strip()})
+
+        context = {
+            "conversa": history,
+            "detalhes": "\n".join(item["mensagem"] for item in history if item["autor"] == "cliente"),
+            "preferencias": {"estilo": tone or None, "duracao_em_segundos": duration},
+            "roteiro_para_revisao": {"texto": draft} if draft else None,
+        }
+        allow_questions = not finish and len(messages) < 23
+        next_step = (
+            "Se faltar algo que mude o anúncio, faça uma pergunta curta em pending e deixe text vazio. "
+            "Pergunte uma coisa por vez e aproveite tudo que o cliente já respondeu. "
+            "Quando houver dados suficientes, preencha text e deixe pending vazio. "
+            if allow_questions else
+            "Entregue o roteiro agora com o que já foi informado. Use os padrões quando necessário. "
+        )
+        self._generate_script_with_skill(ADVERTISING_SPOT_SKILL, context, (
+            "\n\n## Chat do Make Videos\n"
+            "Conduza uma conversa para escrever um spot. Use as falas do cliente como fonte dos dados. "
+            "As mensagens do assistente são histórico, e não confirmam preços nem condições. "
+            "Dê prioridade ao estilo e à duração escolhidos nos controles, quando preenchidos. "
+            "Sem controles preenchidos, aceite as preferências ditas na conversa ou sugira uma opção. "
+            "Se o cliente delegar a escolha, use cerca de 30 segundos e escolha o estilo pelo assunto. "
+            "Use som de loja por padrão, salvo pedido de carro de som. Nunca repita uma pergunta respondida "
+            "ou peça configuração de campos da interface. Não exija endereço, validade ou ponto de referência "
+            "para um anúncio que pode ser escrito com os dados disponíveis. "
+            + next_step
+            + "Não invente preços, datas, endereços, unidade de venda ou condições. "
+            "Se houver um roteiro para revisão, aplique o pedido atual preservando os dados confirmados. "
+            "Em text, escreva só a fala em português do Brasil, até 4.000 caracteres e sem marcações. "
+            "Reserve title, direction e review para a conferência. Para bebida alcoólica, marque alcohol "
+            "como true e deixe o aviso para o sistema acrescentar."
+        ), allow_questions=allow_questions, conversational=True)
+
     @staticmethod
     def _unconfirmed_spot_claim(context: dict[str, Any], speech: str) -> str | None:
         supplied = " ".join(_speech_tokens(" ".join(value for value in context.values() if isinstance(value, str))))
@@ -1643,7 +1700,8 @@ class AppHandler(SimpleHTTPRequestHandler):
         return None
 
     def _generate_script_with_skill(
-        self, skill_path: Path, context: dict[str, Any], instructions: str, *, allow_questions: bool = True,
+        self, skill_path: Path, context: dict[str, Any], instructions: str, *,
+        allow_questions: bool = True, conversational: bool = False,
     ) -> None:
         key = os.environ.get("GROQ_API_KEY", "").strip()
         if not key:
@@ -1742,6 +1800,10 @@ class AppHandler(SimpleHTTPRequestHandler):
             if pending:
                 pending = [item.strip() for item in pending if item.strip()]
                 message = " ".join(item if item.endswith((".", "?", "!")) else item + "." for item in pending)
+                if conversational:
+                    question = (pending[0] if pending else "Qual informação você quer destacar no anúncio?")[:1800]
+                    self._send_json(HTTPStatus.OK, {"question": question})
+                    return
                 self._send_json(HTTPStatus.UNPROCESSABLE_ENTITY, {
                     "error": message or "Confira os dados necessários para a vinheta.",
                 })

@@ -5,6 +5,14 @@ const spotGeneratedScript = document.getElementById("spotGeneratedScript");
 const spotText = document.getElementById("spotText");
 const briefFeedback = document.getElementById("briefFeedback");
 const writeSpot = document.getElementById("writeSpot");
+const spotChatInput = document.getElementById("spotBrief");
+const spotConversation = document.getElementById("spotConversation");
+const spotTone = document.getElementById("spotTone");
+const spotDuration = document.getElementById("spotDuration");
+const finishSpotScript = document.getElementById("finishSpotScript");
+const resetSpotChat = document.getElementById("resetSpotChat");
+const spotMessages = [];
+const maxChatTurns = 12;
 const spotVoiceDialog = document.getElementById("spotVoiceDialog");
 const spotOpenVoices = document.getElementById("spotOpenVoices");
 const spotVoiceList = document.getElementById("spotVoiceList");
@@ -61,11 +69,6 @@ for (const [index, tab] of spotTabs.entries()) {
   });
 }
 
-function draftInput() {
-  const fields = Object.fromEntries(new FormData(spotBriefForm));
-  return JSON.stringify({ ...fields, mode: "simple" });
-}
-
 function invalidateSpotAudio() {
   audioRevision += 1;
   if (!spotMp3Url) return;
@@ -85,31 +88,95 @@ function displayDraft(result) {
   spotGeneratedScript.hidden = false;
   if (activeTab === spotTabs[1]) {
     invalidateSpotAudio();
-    spotText.focus();
   }
 }
 
-spotBriefForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const body = draftInput();
-  const previousText = spotText.value;
-  writeSpot.disabled = true;
-  writeSpot.textContent = "Gerando texto…";
+function addSpotMessage(role, text) {
+  const bubble = document.createElement("p");
+  bubble.className = "spot-message";
+  bubble.dataset.role = role;
+  const author = document.createElement("strong");
+  author.textContent = role === "user" ? "Você" : "Assistente de roteiro";
+  const message = document.createElement("span");
+  message.textContent = text;
+  bubble.append(author, message);
+  spotConversation.append(bubble);
+  spotConversation.scrollTop = spotConversation.scrollHeight;
+  return bubble;
+}
+
+async function sendSpotMessage({ finish = false } = {}) {
+  if (writeSpot.disabled || !spotBriefForm.reportValidity()) return;
+  const typedMessage = spotChatInput.value.trim();
+  const message = typedMessage || (finish ? "Gere o roteiro com o que já informei." : "");
+  if (!message) {
+    spotChatInput.focus();
+    return;
+  }
+
+  const bubble = addSpotMessage("user", message);
+  const latestDraft = spotText.value;
+  const wasResponding = !finishSpotScript.hidden;
+  const fields = [writeSpot, spotChatInput, spotTone, spotDuration, finishSpotScript, resetSpotChat];
+  fields.forEach((field) => { field.disabled = true; });
+  writeSpot.textContent = "Preparando resposta…";
   briefFeedback.hidden = true;
+  let complete = false;
+
   try {
     const result = await readJson("/api/audio/advertising-script", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "chat",
+        messages: [...spotMessages, message],
+        tone: spotTone.value,
+        duration: spotDuration.value === "" ? null : spotDuration.valueAsNumber,
+        draft: latestDraft,
+        finish,
+      }),
     });
-    if (body !== draftInput() || previousText !== spotText.value) {
-      throw new Error("Os dados ou o texto mudaram durante a geração. Gere o roteiro novamente.");
-    }
-    displayDraft(result);
+    const reply = result.question || "O roteiro está pronto. Você pode editar o texto abaixo ou pedir um ajuste aqui.";
+    spotMessages.push(message, reply);
+    addSpotMessage("assistant", reply);
+    spotChatInput.value = "";
+    resetSpotChat.hidden = false;
+    complete = spotMessages.length >= maxChatTurns * 2;
+    finishSpotScript.hidden = !result.question || complete;
+    if (!result.question) displayDraft(result);
+    if (complete) showSpotFeedback(briefFeedback, "success", "Para preparar outro roteiro, abra uma nova conversa.");
   } catch (error) {
+    bubble.remove();
+    finishSpotScript.hidden = !wasResponding;
     showSpotFeedback(briefFeedback, "error", error.message);
   } finally {
-    writeSpot.disabled = false;
-    writeSpot.textContent = "Gerar texto";
+    fields.forEach((field) => { field.disabled = false; });
+    writeSpot.disabled = complete;
+    spotChatInput.disabled = complete;
+    writeSpot.textContent = "Enviar mensagem";
+    if (activeTab === spotTabs[1]) (complete ? resetSpotChat : spotChatInput).focus();
   }
+}
+
+spotBriefForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  void sendSpotMessage();
+});
+finishSpotScript.addEventListener("click", () => { void sendSpotMessage({ finish: true }); });
+resetSpotChat.addEventListener("click", () => {
+  spotMessages.length = 0;
+  spotConversation.replaceChildren(spotConversation.firstElementChild);
+  spotBriefForm.reset();
+  spotText.value = "";
+  spotPronunciations = [];
+  spotGeneratedScript.hidden = true;
+  briefFeedback.hidden = true;
+  finishSpotScript.hidden = true;
+  resetSpotChat.hidden = true;
+  spotChatInput.disabled = false;
+  writeSpot.disabled = false;
+  invalidateSpotAudio();
+  spotChatInput.focus();
 });
 
 for (const input of [spotText, spotPastedText]) {
@@ -223,7 +290,7 @@ makeSpotAudio.addEventListener("click", async () => {
   const music = selectedTrack();
   if (text.length < 5 || /\[[^\]\n]+\]/.test(text)) {
     showSpotFeedback(spotAudioFeedback, "error", "Complete o texto da locução antes de gerar o áudio.");
-    (useAiText && spotGeneratedScript.hidden ? writeSpot : textField).focus();
+    (useAiText && spotGeneratedScript.hidden ? spotChatInput : textField).focus();
     return;
   }
   if (!voice) {

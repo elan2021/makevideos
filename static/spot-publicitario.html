@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css?v=make-videos" />
   <link rel="stylesheet" href="/studio-workspace.css?v=3" />
-  <link rel="stylesheet" href="/spot-publicitario.css?v=5" />
+  <link rel="stylesheet" href="/spot-publicitario.css?v=6" />
 </head>
 <body class="studio-body video-studio">
   <a class="skip-to-editor" href="#campanha">Ir para o formulário</a>
@@ -50,16 +50,38 @@
           </div>
           <div id="spotAiPanel" role="tabpanel" aria-labelledby="spotAiTab" hidden>
             <form id="spotBriefForm">
-              <div class="field-group">
-                <label for="advertiser">Nome do negócio</label>
-                <input id="advertiser" name="advertiser" maxlength="100" placeholder="Ex. Mercado São José" required />
+              <div class="spot-chat-settings">
+                <div class="field-group">
+                  <label for="spotTone">Estilo</label>
+                  <select id="spotTone" name="tone">
+                    <option value="">Definir na conversa</option>
+                    <option value="varejo">Varejo</option>
+                    <option value="impacto">Impacto</option>
+                    <option value="institucional">Institucional</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="spotDuration">Duração em segundos</label>
+                  <input id="spotDuration" name="duration" type="number" min="5" max="180" step="1" placeholder="Definir na conversa" />
+                </div>
               </div>
-              <div class="field-group">
-                <label for="spotBrief">Instruções para a narração</label>
-                <textarea id="spotBrief" name="brief" rows="6" maxlength="3000" placeholder="Ex. Crie um spot animado para som de loja. Neste sábado, arroz de 5 kg por R$ 24,90 e leite de 1 L por R$ 4,99." required></textarea>
+              <div class="spot-chat">
+                <div id="spotConversation" class="spot-conversation" role="log" aria-label="Conversa com o assistente" tabindex="0">
+                  <p class="spot-message" data-role="assistant"><strong>Assistente de roteiro</strong><span>Qual é o nome do negócio e o que você quer anunciar?</span></p>
+                </div>
+                <div class="spot-composer">
+                  <div class="field-group">
+                    <label for="spotBrief">Sua mensagem</label>
+                    <textarea id="spotBrief" rows="3" maxlength="1800" placeholder="Ex. Mercado São José. Quero divulgar as ofertas de sábado num spot animado de 30 segundos."></textarea>
+                  </div>
+                  <div id="briefFeedback" class="feedback" role="status" hidden></div>
+                  <div class="spot-chat-actions">
+                    <button id="writeSpot" type="submit" class="submit-btn">Enviar mensagem</button>
+                    <button id="finishSpotScript" type="button" class="inline-btn" hidden>Gerar com o que já informei</button>
+                    <button id="resetSpotChat" type="button" class="inline-btn" hidden>Nova conversa</button>
+                  </div>
+                </div>
               </div>
-              <div id="briefFeedback" class="feedback" role="status" hidden></div>
-              <button id="writeSpot" type="submit" class="inline-btn">Gerar texto</button>
             </form>
             <div id="spotGeneratedScript" class="field-group spot-generated-script" hidden>
               <label for="spotText">Texto gerado</label>
@@ -135,6 +157,6 @@
   </dialog>
   <script src="/credits.js"></script>
   <script src="/spot-audio.js?v=4"></script>
-  <script src="/spot-publicitario.js?v=5"></script>
+  <script src="/spot-publicitario.js?v=6"></script>
 </body>
 </html>

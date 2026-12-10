@@ -4,7 +4,24 @@
 .spot-tabs button { flex: 1 1 160px; padding: 9px 12px; min-height: 44px; font: inherit; font-weight: 700; color: #27313e; cursor: pointer; background: transparent; border: 1px solid transparent; border-radius: 6px; }
 .spot-tabs button[aria-selected="true"] { background: #fff1ca; border-color: #9e7823; }
 .spot-tabs button:focus-visible { outline: 2px solid #775800; outline-offset: 2px; }
+.spot-chat-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.spot-chat-settings .field-group { margin-bottom: 0; }
+.spot-chat { border: 1px solid #cdd3d8; border-radius: 12px; overflow: hidden; background: #edf0ed; }
+.spot-conversation { display: flex; flex-direction: column; gap: 12px; min-height: 9rem; max-height: 24rem; padding: 16px; overflow-y: auto; }
+.spot-message { align-self: flex-start; max-width: min(90%, 36rem); margin: 0; padding: 10px 13px; border: 1px solid #cdd3d8; border-radius: 3px 12px 12px; color: #171e29; background: #fff; overflow-wrap: anywhere; }
+.spot-message[data-role="user"] { align-self: flex-end; border-color: #e4c774; border-radius: 12px 3px 12px 12px; background: #fff1ca; }
+.spot-message strong { display: block; margin-bottom: 4px; font-size: .8rem; }
+.spot-message span { display: block; line-height: 1.5; white-space: pre-wrap; }
+.spot-composer { padding: 14px 16px; border-top: 1px solid #cdd3d8; background: #fff; }
+.spot-composer textarea { min-height: 78px; resize: vertical; }
+.spot-chat-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.spot-chat-actions .submit-btn { width: auto; }
+.spot-conversation:focus-visible { outline: 2px solid #775800; outline-offset: -2px; }
 .spot-generated-script { margin-top: 18px; }
+@media (max-width: 450px) {
+  .spot-chat-settings { grid-template-columns: 1fr; }
+  .spot-message { max-width: 95%; }
+}
 .spot-monitor { position: sticky; top: 18px; }
 .spot-monitor .monitor-heading { padding: 17px 18px; border-bottom: 1px solid #374355; }
 .spot-monitor-controls { padding: 16px 18px 18px; }
