@@ -1,10 +1,10 @@
 const spotBriefForm = document.getElementById("spotBriefForm");
-const spotKind = document.getElementById("spotKind");
+const spotTabs = [...document.querySelectorAll(".spot-tabs [role=tab]")];
+const spotPastedText = document.getElementById("spotPastedText");
+const spotGeneratedScript = document.getElementById("spotGeneratedScript");
 const spotText = document.getElementById("spotText");
 const briefFeedback = document.getElementById("briefFeedback");
 const writeSpot = document.getElementById("writeSpot");
-const copySpotText = document.getElementById("copySpotText");
-const copyFeedback = document.getElementById("copyFeedback");
 const spotVoiceDialog = document.getElementById("spotVoiceDialog");
 const spotOpenVoices = document.getElementById("spotOpenVoices");
 const spotVoiceList = document.getElementById("spotVoiceList");
@@ -17,15 +17,15 @@ const spotEntry = document.getElementById("spotEntry");
 const spotDuck = document.getElementById("spotDuck");
 const makeSpotAudio = document.getElementById("makeSpotAudio");
 const spotAudioFeedback = document.getElementById("spotAudioFeedback");
-const spotWavOutput = document.getElementById("spotWavOutput");
-const spotWavPlayer = document.getElementById("spotWavPlayer");
-const spotWavDownload = document.getElementById("spotWavDownload");
+const spotMp3Output = document.getElementById("spotMp3Output");
+const spotMp3Player = document.getElementById("spotMp3Player");
+const spotMp3Download = document.getElementById("spotMp3Download");
 
 let spotVoice;
 let voiceChoices = [];
 let voiceRequest;
 let tracks = new Map();
-let spotWavUrl;
+let spotMp3Url;
 let audioRevision = 0;
 let spotPronunciations = [];
 
@@ -35,72 +35,66 @@ function showSpotFeedback(target, type, message) {
   target.hidden = false;
 }
 
-function channel() {
-  return spotBriefForm.elements.channel.value;
+let activeTab = spotTabs[0];
+
+function selectSpotTab(tab) {
+  if (tab === activeTab) return;
+  activeTab = tab;
+  for (const item of spotTabs) {
+    const selected = item === tab;
+    item.setAttribute("aria-selected", String(selected));
+    item.tabIndex = selected ? 0 : -1;
+    document.getElementById(item.getAttribute("aria-controls")).hidden = !selected;
+  }
+  invalidateSpotAudio();
 }
 
-function updateBriefFields() {
-  const isEvent = spotKind.value === "evento";
-  const isStreet = channel() === "carro de som";
-  document.getElementById("spotSubjectLabel").textContent = isEvent ? "Nome do evento" : "O que está sendo anunciado?";
-  document.getElementById("spotSubject").placeholder = isEvent ? "Ex. Encontro de famílias" : "Ex. Ofertas de fim de semana";
-  document.getElementById("spotLocationLabel").textContent = isStreet || isEvent ? "Local ou endereço" : "Local ou setor";
-  document.getElementById("spotLocation").placeholder = isStreet || isEvent ? "Ex. Rua das Flores, número 120" : "Ex. Setor de hortifruti";
-  document.getElementById("spotLandmark").disabled = !isStreet;
-  document.getElementById("landmarkField").hidden = !isStreet;
-  document.getElementById("spotParticipants").disabled = !isEvent;
-  document.getElementById("participantsField").hidden = !isEvent;
-  document.getElementById("carNotice").hidden = !isStreet;
+for (const [index, tab] of spotTabs.entries()) {
+  tab.addEventListener("click", () => selectSpotTab(tab));
+  tab.addEventListener("keydown", (event) => {
+    const targets = { ArrowLeft: 1 - index, ArrowRight: 1 - index, Home: 0, End: 1 };
+    if (!Object.hasOwn(targets, event.key)) return;
+    event.preventDefault();
+    const target = spotTabs[targets[event.key]];
+    selectSpotTab(target);
+    target.focus();
+  });
 }
 
 function draftInput() {
   const fields = Object.fromEntries(new FormData(spotBriefForm));
-  fields.duration = Number(fields.duration);
-  return JSON.stringify(fields);
+  return JSON.stringify({ ...fields, mode: "simple" });
 }
 
 function invalidateSpotAudio() {
   audioRevision += 1;
-  if (!spotWavUrl) return;
-  spotWavPlayer.pause();
-  spotWavPlayer.removeAttribute("src");
-  spotWavPlayer.load();
-  spotWavDownload.removeAttribute("href");
-  spotWavOutput.hidden = true;
-  URL.revokeObjectURL(spotWavUrl);
-  spotWavUrl = undefined;
+  if (!spotMp3Url) return;
+  spotMp3Player.pause();
+  spotMp3Player.removeAttribute("src");
+  spotMp3Player.load();
+  spotMp3Download.removeAttribute("href");
+  spotMp3Output.hidden = true;
+  URL.revokeObjectURL(spotMp3Url);
+  spotMp3Url = undefined;
   if (spotAudioFeedback.classList.contains("success")) spotAudioFeedback.hidden = true;
-}
-
-function updateScript() {
-  copySpotText.disabled = !spotText.value.trim();
-  copyFeedback.hidden = true;
-  invalidateSpotAudio();
 }
 
 function displayDraft(result) {
   spotText.value = result.text;
   spotPronunciations = result.pronunciation ?? [];
-  document.getElementById("scriptEstimate").textContent = result.title;
-  document.getElementById("voiceDirection").textContent = result.direction;
-  document.getElementById("spotReview").replaceChildren(...result.review.map((item) => {
-    const line = document.createElement("li");
-    line.textContent = item;
-    return line;
-  }));
-  document.getElementById("reviewPanel").hidden = !result.review.length;
-  document.getElementById("draftDetails").hidden = false;
-  updateScript();
-  spotText.focus();
+  spotGeneratedScript.hidden = false;
+  if (activeTab === spotTabs[1]) {
+    invalidateSpotAudio();
+    spotText.focus();
+  }
 }
 
-spotBriefForm.addEventListener("change", updateBriefFields);
 spotBriefForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const body = draftInput();
   const previousText = spotText.value;
   writeSpot.disabled = true;
-  writeSpot.textContent = "Gerando roteiro…";
+  writeSpot.textContent = "Gerando texto…";
   briefFeedback.hidden = true;
   try {
     const result = await readJson("/api/audio/advertising-script", {
@@ -114,22 +108,13 @@ spotBriefForm.addEventListener("submit", async (event) => {
     showSpotFeedback(briefFeedback, "error", error.message);
   } finally {
     writeSpot.disabled = false;
-    writeSpot.textContent = "Gerar roteiro com IA";
+    writeSpot.textContent = "Gerar texto";
   }
 });
 
-spotText.addEventListener("input", updateScript);
-copySpotText.addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText(spotText.value.trim());
-    copyFeedback.textContent = "Texto copiado.";
-  } catch {
-    spotText.focus();
-    spotText.select();
-    copyFeedback.textContent = "Texto selecionado. Use o comando de copiar do seu dispositivo.";
-  }
-  copyFeedback.hidden = false;
-});
+for (const input of [spotText, spotPastedText]) {
+  input.addEventListener("input", invalidateSpotAudio);
+}
 
 function renderSpotVoices() {
   const normalize = (value) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").trim();
@@ -209,13 +194,36 @@ spotMusic.addEventListener("change", updateSpotMusic);
 spotMusicFile.addEventListener("change", updateSpotMusic);
 for (const input of [spotEntry, spotDuck]) input.addEventListener("input", invalidateSpotAudio);
 
+function encodeSpotMp3(buffer) {
+  const left = buffer.getChannelData(0).slice();
+  const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1).slice() : null;
+  const transfers = right ? [left.buffer, right.buffer] : [left.buffer];
+  return new Promise((resolve, reject) => {
+    const worker = new Worker("/spot-mp3-worker.js?v=1", { type: "module" });
+    const fail = () => {
+      worker.terminate();
+      reject(new Error("Não foi possível preparar o MP3."));
+    };
+    worker.addEventListener("error", fail, { once: true });
+    worker.addEventListener("messageerror", fail, { once: true });
+    worker.addEventListener("message", ({ data }) => {
+      worker.terminate();
+      resolve(data);
+    }, { once: true });
+    worker.postMessage({ left, right, sampleRate: buffer.sampleRate }, transfers);
+  });
+}
+
 makeSpotAudio.addEventListener("click", async () => {
-  const text = spotText.value.trim();
+  const useAiText = activeTab === spotTabs[1];
+  const textField = useAiText ? spotText : spotPastedText;
+  const text = textField.value.trim();
+  const pronunciations = useAiText ? spotPronunciations : [];
   const voice = spotVoice;
   const music = selectedTrack();
   if (text.length < 5 || /\[[^\]\n]+\]/.test(text)) {
     showSpotFeedback(spotAudioFeedback, "error", "Complete o texto da locução antes de gerar o áudio.");
-    spotText.focus();
+    (useAiText && spotGeneratedScript.hidden ? writeSpot : textField).focus();
     return;
   }
   if (!voice) {
@@ -244,21 +252,28 @@ makeSpotAudio.addEventListener("click", async () => {
   try {
     await generationCredits.check();
     const background = music ? await decodeSelectedMusic(music) : null;
-    const voiceText = applyAiPronunciation(text, spotPronunciations);
+    const voiceText = applyAiPronunciation(text, pronunciations);
     const narration = await generateVoiceWav(voice.id, voiceText, (message) => {
       makeSpotAudio.textContent = message;
     }, { spot: true });
-    if (revision !== audioRevision) throw new Error("A locução ou a trilha foi alterada durante a geração. Gere o áudio novamente.");
-    const audio = background ? renderSpot(background, narration.buffer, entry, duck) : narration.arrayBuffer;
-    spotWavUrl = URL.createObjectURL(new Blob([audio], { type: "audio/wav" }));
-    spotWavPlayer.src = spotWavUrl;
-    spotWavDownload.href = spotWavUrl;
-    spotWavOutput.hidden = false;
+    if (revision !== audioRevision) return;
+    makeSpotAudio.textContent = "Preparando MP3…";
+    const buffer = background
+      ? await new OfflineAudioContext(2, 1, SAMPLE_RATE).decodeAudioData(
+        renderSpot(background, narration.buffer, entry, duck)
+      )
+      : narration.buffer;
+    const audio = await encodeSpotMp3(buffer);
+    if (revision !== audioRevision) return;
+    spotMp3Url = URL.createObjectURL(audio);
+    spotMp3Player.src = spotMp3Url;
+    spotMp3Download.href = spotMp3Url;
+    spotMp3Output.hidden = false;
     showSpotFeedback(spotAudioFeedback, "success", "Spot pronto para ouvir e baixar.");
   } catch (error) {
     showSpotFeedback(spotAudioFeedback, "error", error.message || "Não foi possível gerar o áudio.");
   } finally {
-    makeSpotAudio.textContent = "Gerar áudio";
+    makeSpotAudio.textContent = "Gerar narração";
     makeSpotAudio.disabled = false;
     generationCredits.update();
   }
@@ -269,5 +284,4 @@ try {
 } catch {
   window.location.replace("/login");
 }
-updateBriefFields();
 void loadSpotMusic();

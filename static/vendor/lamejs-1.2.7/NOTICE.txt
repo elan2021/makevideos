@@ -1,0 +1,7 @@
+LAME MP3 Encoder via @breezystack/lamejs 1.2.7
+
+The JavaScript distribution is included as a separate, unmodified file.
+LAME project: https://lame.sourceforge.io/
+Package: https://www.npmjs.com/package/@breezystack/lamejs/v/1.2.7
+Corresponding source: https://github.com/shijinyu/lamejs/tree/1fb0ef5fa177413107e2e107d054a9b994e3f79c
+License: LGPL-3.0, https://www.gnu.org/licenses/lgpl-3.0.html

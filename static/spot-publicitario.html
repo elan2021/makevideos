@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css?v=make-videos" />
   <link rel="stylesheet" href="/studio-workspace.css?v=3" />
-  <link rel="stylesheet" href="/spot-publicitario.css" />
+  <link rel="stylesheet" href="/spot-publicitario.css?v=5" />
 </head>
 <body class="studio-body video-studio">
   <a class="skip-to-editor" href="#campanha">Ir para o formulário</a>
@@ -37,110 +37,42 @@
     <div class="workspace-grid">
       <div class="editor">
         <section id="campanha" class="editor-section" aria-labelledby="briefHeading">
-          <h2 id="briefHeading">1. Dados do anúncio</h2>
-          <form id="spotBriefForm">
-            <fieldset class="spot-channel">
-              <legend>Onde o spot vai tocar?</legend>
-              <div>
-                <label><input type="radio" name="channel" value="som de loja" checked /><span>Som de loja</span></label>
-                <label><input type="radio" name="channel" value="carro de som" /><span>Carro de som</span></label>
-              </div>
-            </fieldset>
-            <div class="studio-grid">
-              <div class="field-group">
-                <label for="advertiser">Quem anuncia</label>
-                <input id="advertiser" name="advertiser" maxlength="100" placeholder="Nome da loja, empresa ou organização" />
-              </div>
-              <div class="field-group">
-                <label for="spotKind">Tipo de anúncio</label>
-                <select id="spotKind" name="kind">
-                  <option value="oferta">Oferta</option>
-                  <option value="evento">Evento</option>
-                  <option value="institucional">Mensagem institucional</option>
-                </select>
-              </div>
-              <div class="field-group">
-                <label for="spotTone">Estilo</label>
-                <select id="spotTone" name="tone">
-                  <option value="automático">Escolher pelo assunto</option>
-                  <option value="varejo">Varejo</option>
-                  <option value="impacto">Impacto</option>
-                  <option value="institucional">Institucional</option>
-                </select>
-              </div>
-              <div class="field-group">
-                <label for="spotDuration">Duração desejada (segundos)</label>
-                <input id="spotDuration" name="duration" type="number" min="5" max="180" value="30" required />
-              </div>
-            </div>
-            <div class="field-group">
-              <label id="spotSubjectLabel" for="spotSubject">O que está sendo anunciado?</label>
-              <input id="spotSubject" name="subject" maxlength="180" placeholder="Ex. Ofertas de fim de semana" />
-            </div>
-            <div class="studio-grid">
-              <div class="field-group">
-                <label for="spotDate">Data ou validade</label>
-                <input id="spotDate" name="date" maxlength="120" placeholder="Ex. Sábado, 12 de dezembro" />
-              </div>
-              <div class="field-group">
-                <label for="spotTime">Horário</label>
-                <input id="spotTime" name="time" maxlength="100" placeholder="Ex. Das 8h às 18h" />
-              </div>
-              <div class="field-group">
-                <label id="spotLocationLabel" for="spotLocation">Local ou setor</label>
-                <input id="spotLocation" name="location" maxlength="180" placeholder="Ex. Setor de hortifruti" />
-              </div>
-              <div class="field-group" id="landmarkField" hidden>
-                <label for="spotLandmark">Ponto de referência</label>
-                <input id="spotLandmark" name="landmark" maxlength="140" placeholder="Ex. Ao lado da praça central" disabled />
-              </div>
-              <div class="field-group" id="participantsField" hidden>
-                <label for="spotParticipants">Participantes, se houver</label>
-                <input id="spotParticipants" name="participants" maxlength="200" placeholder="Ex. Banda convidada" disabled />
-              </div>
-            </div>
-            <div class="field-group" id="conditionsField">
-              <label for="spotConditions">Condições, se houver</label>
-              <input id="spotConditions" name="conditions" maxlength="250" placeholder="Ex. Até 2 unidades por cliente" />
-            </div>
-            <div class="field-group">
-              <label for="spotBrief">Detalhes do anúncio</label>
-              <textarea id="spotBrief" name="brief" rows="4" maxlength="3000" placeholder="Inclua as ofertas com preços ou os detalhes da mensagem e o convite final."></textarea>
-            </div>
-            <div id="briefFeedback" class="feedback" role="status" hidden></div>
-            <button id="writeSpot" type="submit" class="submit-btn">Gerar roteiro com IA</button>
-          </form>
-        </section>
-
-        <section id="roteiro" class="editor-section" aria-labelledby="scriptHeading">
-          <header class="section-heading">
-            <div>
-              <h2 id="scriptHeading">2. Roteiro</h2>
-              <p id="scriptEstimate">Gere um roteiro com IA ou escreva o seu.</p>
-            </div>
-            <button type="button" id="copySpotText" class="inline-btn" disabled>Copiar texto</button>
-          </header>
-          <div class="field-group">
-            <label for="spotText">Texto da locução</label>
-            <textarea id="spotText" rows="8" maxlength="4000" placeholder="Aqui fica apenas o texto a ser lido pelo locutor."></textarea>
+          <h2 id="briefHeading">Narração</h2>
+          <div class="spot-tabs" role="tablist" aria-label="Como preparar a narração">
+            <button type="button" id="spotPasteTab" role="tab" aria-selected="true" aria-controls="spotPastePanel">Colar narração pronta</button>
+            <button type="button" id="spotAiTab" role="tab" aria-selected="false" aria-controls="spotAiPanel" tabindex="-1">Gerar narração com IA</button>
           </div>
-          <div id="draftDetails" class="spot-draft-details" hidden>
-            <h3>Direção de voz e trilha</h3>
-            <p id="voiceDirection"></p>
-            <div id="reviewPanel" hidden>
-              <h3>Conferir antes de gravar</h3>
-              <ul id="spotReview"></ul>
+          <div id="spotPastePanel" role="tabpanel" aria-labelledby="spotPasteTab">
+            <div class="field-group">
+              <label for="spotPastedText">Texto da narração</label>
+              <textarea id="spotPastedText" rows="9" maxlength="4000" placeholder="Cole aqui o texto que o locutor deve ler."></textarea>
             </div>
           </div>
-          <p id="carNotice" class="spot-note" hidden>Para carro de som, confira com a prefeitura as regras de horário, volume e licença antes de veicular.</p>
-          <p id="copyFeedback" class="field-hint" role="status" hidden></p>
+          <div id="spotAiPanel" role="tabpanel" aria-labelledby="spotAiTab" hidden>
+            <form id="spotBriefForm">
+              <div class="field-group">
+                <label for="advertiser">Nome do negócio</label>
+                <input id="advertiser" name="advertiser" maxlength="100" placeholder="Ex. Mercado São José" required />
+              </div>
+              <div class="field-group">
+                <label for="spotBrief">Instruções para a narração</label>
+                <textarea id="spotBrief" name="brief" rows="6" maxlength="3000" placeholder="Ex. Crie um spot animado para som de loja. Neste sábado, arroz de 5 kg por R$ 24,90 e leite de 1 L por R$ 4,99." required></textarea>
+              </div>
+              <div id="briefFeedback" class="feedback" role="status" hidden></div>
+              <button id="writeSpot" type="submit" class="inline-btn">Gerar texto</button>
+            </form>
+            <div id="spotGeneratedScript" class="field-group spot-generated-script" hidden>
+              <label for="spotText">Texto gerado</label>
+              <textarea id="spotText" rows="7" maxlength="4000"></textarea>
+            </div>
+          </div>
         </section>
       </div>
 
       <aside class="output-monitor spot-monitor" aria-labelledby="audioHeading">
         <header class="monitor-heading">
-          <h2 id="audioHeading">3. Produzir áudio</h2>
-          <span class="monitor-format">WAV</span>
+          <h2 id="audioHeading">Áudio do spot</h2>
+          <span class="monitor-format">MP3</span>
         </header>
         <div class="spot-monitor-controls">
           <div class="field-group">
@@ -175,11 +107,11 @@
             </div>
           </details>
           <div id="spotAudioFeedback" class="feedback" role="status" hidden></div>
-          <button id="makeSpotAudio" class="submit-btn" type="button">Gerar áudio</button>
+          <button id="makeSpotAudio" class="submit-btn" type="button">Gerar narração</button>
           <p data-credit-cost hidden>1 crédito por spot</p>
-          <div id="spotWavOutput" class="spot-wav-output" hidden>
-            <audio id="spotWavPlayer" controls preload="metadata" aria-label="Spot publicitário gerado"></audio>
-            <a id="spotWavDownload" class="download-link" download="spot-publicitario.wav">Baixar WAV</a>
+          <div id="spotMp3Output" class="spot-mp3-output" hidden>
+            <audio id="spotMp3Player" controls preload="metadata" aria-label="Spot publicitário gerado"></audio>
+            <a id="spotMp3Download" class="download-link" download="spot-publicitario.mp3">Baixar MP3</a>
           </div>
         </div>
       </aside>
@@ -203,6 +135,6 @@
   </dialog>
   <script src="/credits.js"></script>
   <script src="/spot-audio.js?v=4"></script>
-  <script src="/spot-publicitario.js?v=4"></script>
+  <script src="/spot-publicitario.js?v=5"></script>
 </body>
 </html>

@@ -1545,6 +1545,31 @@ class AppHandler(SimpleHTTPRequestHandler):
         if data is None:
             return
 
+        if data.get("mode") == "simple":
+            advertiser = data.get("advertiser")
+            brief = data.get("brief")
+            if (not isinstance(advertiser, str) or not 1 <= len(advertiser.strip()) <= 100
+                    or not isinstance(brief, str) or not 1 <= len(brief.strip()) <= 3000):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Preencha o nome do negócio e as instruções."})
+                return
+            self._generate_script_with_skill(ADVERTISING_SPOT_SKILL, {
+                "anunciante": advertiser.strip(),
+                "detalhes": brief.strip(),
+            }, (
+                "\n\n## Integração com o Make Videos\n"
+                "Use o nome do negócio e as instruções como dados do anúncio. "
+                "Siga o veículo, estilo e duração solicitados. Quando ausentes, use som de loja e cerca de "
+                "30 segundos, e escolha o estilo pelo assunto. Nunca invente preços, datas, local ou condições. "
+                "Omita dados opcionais ausentes. Pergunte em pending pelos dados essenciais que faltarem "
+                "e deixe text vazio nesse caso. Use text apenas para o que será falado, em português do Brasil, "
+                "sem marcações de cena e com até 4.000 caracteres. Preserve os preços, as unidades de venda "
+                "e as condições informadas. Use title para o título, direction para a direção de voz e review "
+                "para os dados a conferir. Para oferta de bebida alcoólica, marque alcohol como true e deixe "
+                "o aviso para o sistema acrescentar. Para carro de som, deixe as orientações administrativas "
+                "fora do texto falado."
+            ))
+            return
+
         fields = {
             "advertiser": ("anunciante", 100), "subject": ("assunto", 180), "brief": ("detalhes", 3000),
             "date": ("data_ou_validade", 120), "time": ("horario", 100), "location": ("local", 180),
