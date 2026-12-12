@@ -102,7 +102,7 @@ class handler(AppHandler):
         if not self.handle_credits(route, identity):
             return False
         if WORKER_ROUTES.fullmatch(route):
-            self.proxy_worker()
+            self.proxy_worker(identity)
             return False
         return True
 
@@ -317,7 +317,7 @@ class handler(AppHandler):
         self.send_header("Cache-Control", "private, no-store")
         super().end_headers()
 
-    def proxy_worker(self):
+    def proxy_worker(self, identity):
         url = os.environ.get("MASTERAUDIO_WORKER_URL", "").strip().rstrip("/")
         token = os.environ.get("MASTERAUDIO_WORKER_TOKEN", "").strip()
         endpoint = urlsplit(url)
@@ -340,6 +340,10 @@ class handler(AppHandler):
             return
 
         headers = {"Authorization": f"Bearer {token}"}
+        if self.command == "POST" and urlsplit(self.path).path.startswith("/api/video/"):
+            headers["X-MakeVideos-Upload-Owner"] = hmac.digest(
+                token.encode(), f"video-upload:{identity}".encode(), "sha256"
+            ).hex()
         for name in ("Content-Type", "Range", "If-None-Match", "If-Modified-Since"):
             if self.headers.get(name):
                 headers[name] = self.headers[name]

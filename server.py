@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import tempfile
+import time
 import unicodedata
 import urllib.error
 import urllib.request
@@ -37,6 +38,11 @@ DEFAULT_MODAL_API_URL = "https://elanbarbosa2017--chatterbox-ptbr-chatterbox-api
 
 VIDEO_JOBS: dict[str, dict[str, Any]] = {}
 VIDEO_JOBS_LOCK = threading.Lock()
+VIDEO_UPLOAD_LOCK = threading.Lock()
+VIDEO_UPLOAD_BYTES = 64 * 1024 * 1024
+VIDEO_PART_BYTES = 3 * 1024 * 1024
+VIDEO_UPLOAD_PARTS = (VIDEO_UPLOAD_BYTES + VIDEO_PART_BYTES - 1) // VIDEO_PART_BYTES
+VIDEO_UPLOAD_TTL = 30 * 60
 THEME_PREVIEW_SLOT = threading.Lock()
 VERTICAL_OFFER_TEMPLATES = {"OfertaDoDia": "Oferta do Dia", "Acougue": "Ofertas do Açougue"}
 OFFER_TEMPLATES = {"RetailOffers", *VERTICAL_OFFER_TEMPLATES}
@@ -401,6 +407,8 @@ class AppHandler(SimpleHTTPRequestHandler):
             self._handle_generate_audio()
         elif route == "/api/video/image":
             self._handle_video_image()
+        elif part := re.fullmatch(r"/api/video/upload/([a-f0-9]{32})/(\d{1,2})", route):
+            self._handle_video_upload_part(part[1], int(part[2]))
         elif route == "/api/video/generate":
             self._handle_video_generate()
         elif route in {"/spots/voice", "/spots/spot"}:
@@ -1311,11 +1319,75 @@ class AppHandler(SimpleHTTPRequestHandler):
             return
         self._send_json(HTTPStatus.OK, {"ok": True})
 
+    def _video_upload_folder(self, upload_id: str) -> Path:
+        owner = "local"
+        if os.environ.get("MASTERAUDIO_DATA_DIR"):
+            owner = self.headers.get("X-MakeVideos-Upload-Owner", "")
+            if not re.fullmatch(r"[a-f0-9]{64}", owner):
+                raise ValueError("Identificação do envio ausente. Atualize a página e tente novamente.")
+        return DATA_DIR / "video_upload_parts" / owner / upload_id
+
+    def _handle_video_upload_part(self, upload_id: str, index: int) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= VIDEO_PART_BYTES or not 0 <= index < VIDEO_UPLOAD_PARTS:
+                raise ValueError("Parte do vídeo inválida ou grande demais.")
+            folder = self._video_upload_folder(upload_id)
+            content = self.rfile.read(length)
+            if len(content) != length:
+                raise ValueError("O envio foi interrompido. Tente novamente.")
+            with VIDEO_UPLOAD_LOCK:
+                folder.mkdir(parents=True, exist_ok=True)
+                if index == 0:
+                    cutoff = time.time() - VIDEO_UPLOAD_TTL
+                    for directory in folder.parent.glob("*"):
+                        if directory.is_dir() and directory.stat().st_mtime < cutoff:
+                            shutil.rmtree(directory)
+                part = folder / f"{index}.part"
+                part.write_bytes(content)
+                os.utime(folder)
+        except ValueError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        except OSError:
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Não foi possível receber uma parte do vídeo. Tente novamente."})
+            return
+        self._send_json(HTTPStatus.OK, {"ok": True})
+
+    def _read_video_upload(self, reference: dict[str, Any]) -> dict[str, Any]:
+        upload_id, count = reference.get("uploadId"), reference.get("parts")
+        if (not isinstance(upload_id, str) or not re.fullmatch(r"[a-f0-9]{32}", upload_id)
+                or type(count) is not int or not 1 <= count <= VIDEO_UPLOAD_PARTS):
+            raise ValueError("Envio inválido. Inicie a geração novamente.")
+        folder = self._video_upload_folder(upload_id)
+        content = bytearray()
+        with VIDEO_UPLOAD_LOCK:
+            try:
+                if folder.stat().st_mtime < time.time() - VIDEO_UPLOAD_TTL:
+                    raise FileNotFoundError(folder)
+                for index in range(count):
+                    with (folder / f"{index}.part").open("rb") as part:
+                        content.extend(part.read(VIDEO_PART_BYTES + 1))
+                    if len(content) > VIDEO_UPLOAD_BYTES:
+                        raise ValueError("O vídeo excede o limite de 64 MB de dados de entrada.")
+            except FileNotFoundError as exc:
+                raise ValueError("O envio do vídeo está incompleto ou expirou. Inicie a geração novamente.") from exc
+            try:
+                data = json.loads(content.decode("utf-8"))
+            except (UnicodeError, ValueError) as exc:
+                raise ValueError("Não foi possível ler os dados enviados para o vídeo.") from exc
+            if not isinstance(data, dict):
+                raise ValueError("Os dados enviados para o vídeo são inválidos.")
+            shutil.rmtree(folder)
+        return data
+
     def _handle_video_generate(self) -> None:
-        data = self._read_json_body(max_bytes=64 * 1024 * 1024)
+        data = self._read_json_body(max_bytes=VIDEO_UPLOAD_BYTES)
         if data is None:
             return
         try:
+            if "uploadId" in data:
+                data = self._read_video_upload(data)
             template = str(data.get("template", "RetailOffers")).strip()
             theme_id = str(data.get("themeId") or "").strip()
             if theme_id:

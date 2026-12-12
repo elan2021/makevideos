@@ -225,7 +225,9 @@ async function readJson(url, options) {
   const response = await fetch(url, options);
   if (response.ok) return response.json();
   const data = await response.json().catch(() => null);
-  const error = new Error(data?.error || "Erro na requisição.");
+  const fallback = response.status === 413 ? "O envio excedeu o limite da nuvem."
+    : `A requisição falhou (HTTP ${response.status}).`;
+  const error = new Error(data?.error || fallback);
   error.status = response.status;
   throw error;
 }
