@@ -411,6 +411,8 @@ class AppHandler(SimpleHTTPRequestHandler):
             self._handle_video_upload_part(part[1], int(part[2]))
         elif route == "/api/video/generate":
             self._handle_video_generate()
+        elif route == "/spots/complete":
+            self._send_json(HTTPStatus.OK, {"ok": True})
         elif route in {"/spots/voice", "/spots/spot"}:
             self._handle_qwen_speak()
         elif route == "/api/voices/clone":
@@ -574,6 +576,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             "/login": "/login.html",
             "/studio": "/video-por-voz.html",
             "/video-por-voz": "/video-por-voz.html",
+            "/spot-por-voz": "/video-por-voz.html",
             "/encarte": "/encarte.html",
             "/spot-publicitario": "/spot-publicitario.html",
             "/admin/ajustes": "/ajustes-admin.html",

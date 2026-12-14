@@ -4,26 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vídeo por voz</title>
-<link rel="stylesheet" href="/video-por-voz.css?v=17">
+<link rel="stylesheet" href="/video-por-voz.css?v=20">
 <script defer src="/credits.js"></script>
 <script defer src="/spot-audio.js?v=sentence-review-2"></script>
 <script defer src="/product-list.js"></script>
 <script defer src="/studio-layout-editor.js?v=cl-1"></script>
 <script defer src="/studio-preview.js?v=voice-editor-2"></script>
 <script defer src="/video-upload.js"></script>
-<script defer src="/video-por-voz.js?v=19"></script>
+<script defer src="/video-por-voz.js?v=20"></script>
 </head>
 <body>
 <main class="conversation">
 <header class="conversation-header">
   <div class="conversation-avatar" aria-hidden="true"><span></span><span></span><span></span></div>
-  <div class="conversation-title"><h1>Vídeo por voz</h1><p>Assistente de criação</p></div>
+  <div class="conversation-title"><h1 id="studio-title">Vídeo por voz</h1><p>Assistente de criação</p></div>
+  <a class="studio-sibling" href="/spot-por-voz">Criar spot</a>
   <button id="listen" type="button" aria-pressed="false">Ativar guia falado</button>
 </header>
 <div class="conversation-body" id="conversation-body">
 <div class="conversation-flow">
 <div id="chat" role="log" aria-label="Conversa"></div>
-<fieldset id="products" hidden>
+<fieldset id="products" data-video-only hidden>
 <legend>Produtos e fotos</legend>
 <button type="button" id="find-images">Buscar fotos de todos os produtos</button>
 <div id="offer-images"></div>
@@ -36,18 +37,18 @@
 <fieldset id="segments" hidden>
 <legend>Revisar trechos gravados</legend>
 <div id="segment-list"></div>
-<div class="actions"><button type="button" id="soundtrack">Escolher trilha</button><button type="button" class="primary" id="make-spot">Gerar spot</button></div>
+<div class="actions"><button type="button" id="soundtrack">Escolher trilha</button><button type="button" class="primary" id="make-spot">Gerar spot</button><small data-spot-only data-credit-cost hidden>1 crédito por spot</small></div>
 </fieldset>
 <div id="spot" hidden>
 <h2>Spot pronto</h2>
 <audio id="spot-audio" controls></audio>
 <a id="spot-download" download="spot.wav">Baixar spot</a>
-<fieldset>
+<fieldset data-video-only>
 <legend>Tema do vídeo</legend>
 <button type="button" id="theme" aria-haspopup="dialog">Escolher tema</button>
 <p id="theme-selection">Nenhum tema selecionado.</p>
 </fieldset>
-<fieldset id="preview-stage" hidden>
+<fieldset id="preview-stage" data-video-only hidden>
 <legend>Editar prévia</legend>
 <p>Escolha a oferta e ajuste os elementos antes de confirmar.</p>
 <div class="voice-preview-frame">
@@ -70,12 +71,12 @@
 </div>
 <button class="primary" type="button" id="confirm-preview" disabled>Confirmar prévia</button>
 </fieldset>
-<button class="primary" type="button" id="generate" disabled>Gerar MP4</button>
+<button class="primary" type="button" id="generate" data-video-only disabled>Gerar MP4</button>
 </div>
 </form>
 <p id="status" role="status"></p>
 <a id="login" href="/login" target="_blank" rel="noopener" hidden>Entrar no Make Videos em outra aba</a>
-<div id="result" hidden><video id="video" controls playsinline></video><a id="download" download>Baixar MP4</a></div>
+<div id="result" data-video-only hidden><video id="video" controls playsinline></video><a id="download" download>Baixar MP4</a></div>
 </div>
 </div>
 <footer class="composer">
@@ -85,7 +86,7 @@
     <textarea id="input" rows="1" maxlength="2500" placeholder="Digite sua mensagem" enterkeyhint="send" required></textarea>
     <button class="primary" type="submit">Enviar</button>
   </div>
-  <button id="review-offers" type="button" hidden>Revisar ofertas</button>
+  <button id="review-offers" data-video-only type="button" hidden>Revisar ofertas</button>
 </form>
 </footer>
 <dialog id="media-dialog" aria-labelledby="media-title">
@@ -94,7 +95,7 @@
 <p id="media-status" role="status"></p>
 <ul id="media-list"></ul>
 </dialog>
-<dialog id="theme-dialog" aria-labelledby="theme-title">
+<dialog id="theme-dialog" data-video-only aria-labelledby="theme-title">
 <form method="dialog"><button>Fechar</button></form>
 <h2 id="theme-title">Escolher tema do vídeo</h2>
 <p id="theme-status" role="status"></p>

@@ -125,3 +125,10 @@ audio{max-width:100%}
 .photo-choices button{position:relative}
 .photo-choices button[aria-pressed=true]{border-color:var(--voice);box-shadow:0 0 0 2px var(--voice)}
 .photo-choices button[aria-pressed=true]::after{content:"✓";position:absolute;top:.2rem;right:.2rem;display:grid;place-items:center;width:1.35rem;height:1.35rem;border:2px solid white;border-radius:50%;background:var(--voice);color:white;font-size:.8rem;font-weight:800;line-height:1;pointer-events:none}
+html[data-studio-mode="spot"] [data-video-only]{display:none!important}
+.studio-sibling{color:inherit;font-size:.81rem;white-space:nowrap;text-decoration:underline;text-underline-offset:.2em}
+@media(max-width:24rem){
+  .conversation-header{gap:.45rem}
+  .studio-sibling,#listen{font-size:.74rem}
+}
+html:not([data-studio-mode="spot"]) [data-spot-only]{display:none!important}

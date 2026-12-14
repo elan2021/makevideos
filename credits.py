@@ -70,6 +70,23 @@ def reserve(account, kind, request_id):
     return tuple(existing[0]) if existing else ("unavailable", None)
 
 
+def complete_spot(account, request_id):
+    """Charge one completed spot, with the same result on a retry."""
+    expire(account)
+    made = rows("""
+        INSERT INTO generation_credits (request_id, account_id, kind, amount, state, created_at)
+        SELECT ?, ?, 'spot', -1, 'charged', ?
+        WHERE EXISTS (SELECT 1 FROM cadastros WHERE id = ?)
+          AND (SELECT COALESCE(SUM(amount), 0) FROM generation_credits
+               WHERE account_id = ? AND state IN ('reserved', 'charged')) >= 1
+        ON CONFLICT(request_id) DO NOTHING RETURNING request_id
+    """, [request_id, account, int(time.time()), account, account])
+    return bool(made or rows("""
+        SELECT 1 FROM generation_credits WHERE request_id = ? AND account_id = ?
+          AND kind = 'spot' AND state = 'charged' AND job_id IS NULL
+    """, [request_id, account]))
+
+
 def link(request_id, job_id):
     return bool(rows("""UPDATE generation_credits SET job_id = ?
                         WHERE request_id = ? AND state = 'reserved' AND job_id IS NULL

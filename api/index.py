@@ -131,6 +131,18 @@ class handler(AppHandler):
                     self.manage_credits(account)
                     return False
 
+            if active and self.command == "POST" and route == "/spots/complete":
+                key = self.headers.get("X-Generation-Id", "")
+                if not account:
+                    self._send_json(403, {"error": "Entre com seu WhatsApp para usar créditos."})
+                elif not REQUEST_ID.fullmatch(key):
+                    self._send_json(400, {"error": "Identificador de geração inválido."})
+                elif credits.complete_spot(account, key):
+                    self._send_json(200, {"ok": True})
+                else:
+                    self._send_json(402, {"error": "Você precisa de 1 crédito para gerar. Solicite créditos ao administrador."})
+                return False
+
             generation = {"/api/video/generate": "video", "/spots/spot": "spot"}.get(route)
             if active and self.command == "POST" and generation:
                 if not account:

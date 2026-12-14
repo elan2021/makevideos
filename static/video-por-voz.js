@@ -1,5 +1,7 @@
 const appLocale = "pt-BR";
 const isChile = false;
+const spotOnly = location.pathname.replace(/\/$/, "") === "/spot-por-voz";
+document.documentElement.dataset.studioMode = spotOnly ? "spot" : "video";
 const t = message => message;
 
 const chat = document.querySelector("#chat");
@@ -36,6 +38,7 @@ let selectedVoice;
 let selectedTrack;
 let parts = [];
 let mixedSpot;
+let spotCreditRequest;
 let spotUrl;
 const generate = document.querySelector("#generate");
 const edit = document.querySelector("#edit");
@@ -44,6 +47,7 @@ const currency = new Intl.NumberFormat("pt-BR", {style: "currency", currency: "B
 const offerQuestion = "Quais são as ofertas? Você pode dizer várias de uma vez. Por exemplo: “Arroz por R$ 24,90, 5 kg, e Feijão por R$ 8,99, 1 kg”.";
 let spoken = false;
 let shop = "";
+let spotBrief = "";
 let offers = [];
 const theme = document.querySelector("#theme");
 const themeDialog = document.querySelector("#theme-dialog");
@@ -62,7 +66,7 @@ let selectedTheme;
 let previewAccepted = false;
 let openEditorWhenReady = false;
 let videoBusy = false;
-const videoPreview = createStudioPreview({
+const videoPreview = spotOnly ? null : createStudioPreview({
   host: document.querySelector("#studioMotionPreview"),
   still: themePreview,
   placeholder: document.querySelector("#preview-placeholder"),
@@ -714,7 +718,7 @@ function scriptPayload(previous) {
 }
 
 async function generateAiScript(previous = "") {
-  if (scriptRequest || audioBusy || videoBusy || !offers.length) return;
+  if (scriptRequest || audioBusy || videoBusy || !(spotOnly ? spotBrief : offers.length)) return;
   const request = new AbortController();
   scriptRequest = request;
   script.readOnly = true;
@@ -722,10 +726,18 @@ async function generateAiScript(previous = "") {
   scriptStatus.hidden = false;
   scriptStatus.textContent = "Gerando roteiro com IA…";
   try {
-    const result = await readJson("/api/audio/script", {
+    const payload = spotOnly ? {
+      mode: "simple", advertiser: shop,
+      brief: [
+        spotBrief,
+        "Use preços e medidas por extenso no texto falado.",
+        previous && "Crie outra abertura e outro fechamento em relação a este roteiro: " + previous.slice(0, 350),
+      ].filter(Boolean).join("\n\n"),
+    } : scriptPayload(previous);
+    const result = await readJson(spotOnly ? "/api/audio/advertising-script" : "/api/audio/script", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
-      body: JSON.stringify(scriptPayload(previous)),
+      body: JSON.stringify(payload),
       signal: request.signal,
     });
     if (scriptRequest !== request) return;
@@ -780,7 +792,14 @@ answer.addEventListener("submit", (event) => {
   input.value = "";
   if (!shop) {
     shop = text.slice(0, 80);
-    message(offerQuestion);
+    message(spotOnly
+      ? "O que você quer anunciar? Conte as ofertas ou descreva a campanha, incluindo validade e condições se houver."
+      : offerQuestion);
+    return;
+  }
+  if (spotOnly) {
+    spotBrief = text;
+    showReview();
     return;
   }
   const lines = splitOffers(text);
@@ -823,12 +842,12 @@ edit.addEventListener("click", () => {
   review.hidden = true;
   answer.hidden = false;
   result.hidden = true;
-  input.value = offers.map(({name, price, size}) => [name, currency.format(price), size].filter(Boolean).join(" | ")).join("\n");
+  input.value = spotOnly ? spotBrief : offers.map(({name, price, size}) => [name, currency.format(price), size].filter(Boolean).join(" | ")).join("\n");
   offers = [];
   renderOfferPhotos();
   resetSegments();
   reviewOffers.hidden = true;
-  message("Edite a lista, envie e diga “revisar” novamente.");
+  message(spotOnly ? "Edite as instruções do spot e envie para gerar um novo roteiro." : "Edite a lista, envie e diga “revisar” novamente.");
   input.focus();
 });
 
@@ -847,11 +866,12 @@ function resetSpot() {
   spotUrl = undefined;
   spotAudio.removeAttribute("src");
   mixedSpot = undefined;
+  spotCreditRequest = undefined;
   spot.hidden = true;
   openEditorWhenReady = false;
   previewStage.hidden = true;
   invalidatePreview();
-  videoPreview.setVisible(false);
+  videoPreview?.setVisible(false);
 }
 
 function resetSegments() {
@@ -959,6 +979,7 @@ record.addEventListener("click", () => audioTask(async () => {
 }));
 
 makeSpot.addEventListener("click", () => audioTask(async () => {
+  if (spotOnly && spotUrl) return;
   if (!parts.length) throw new Error("Grave os trechos primeiro.");
   const narration = combineReviewedSpeech({parts});
   if (narration.buffer.duration > 180) throw new Error("Use uma locução de até três minutos.");
@@ -968,13 +989,27 @@ makeSpot.addEventListener("click", () => audioTask(async () => {
     const music = await decodeSelectedMusic(selectedTrack);
     wav = renderSpot(music, narration.buffer, 0.5, 18);
   }
+  const audioBlob = new Blob([wav], {type: "audio/wav"});
+  if (spotOnly) {
+    statusLine.textContent = "Finalizando o spot…";
+    spotCreditRequest ??= generationCredits.requestId();
+    await readJson("/spots/complete", {
+      method: "POST",
+      headers: {"X-Generation-Id": spotCreditRequest},
+    });
+    generationCredits.update();
+  }
   resetSpot();
   mixedSpot = {wav, text: parts.map(part => spokenLine(part.text)).join(" ")};
-  spotUrl = URL.createObjectURL(new Blob([wav], {type: "audio/wav"}));
+  spotUrl = URL.createObjectURL(audioBlob);
   spotAudio.src = spotDownload.href = spotUrl;
   spotBubble.update(new Int16Array(wav, 44), 1 / 32768);
   spot.hidden = false;
   statusLine.textContent = "";
+  if (spotOnly) {
+    message("O spot está pronto. Você pode ouvir e baixar o áudio.");
+    return;
+  }
   message("O spot está pronto. Ouça o resultado e escolha o tema para gerar o vídeo.");
   if (selectedTheme) showThemePreview();
   if (!themes) void loadThemes();
@@ -1037,4 +1072,13 @@ generate.addEventListener("click", async () => {
 });
 
 const spotBubble = createAudioBubble(spotAudio, "spot completo");
-message("Qual é o nome da sua loja?");
+if (spotOnly) {
+  document.title = "Spot por voz";
+  document.querySelector("#studio-title").textContent = "Spot por voz";
+  const sibling = document.querySelector(".studio-sibling");
+  sibling.href = "/studio";
+  sibling.textContent = "Criar vídeo";
+  edit.textContent = "Editar anúncio";
+  spotDownload.textContent = "Baixar spot WAV";
+}
+message(spotOnly ? "Qual é o nome do negócio?" : "Qual é o nome da sua loja?");
