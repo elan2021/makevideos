@@ -1,7 +1,11 @@
 async function themeRequest(path = "/api/themes", options) {
   const response = await fetch(path, options);
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Não foi possível acessar os temas.");
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data === null) {
+    const fallback = response.status === 413 ? "O envio excedeu o limite da nuvem."
+      : `Não foi possível acessar os temas (HTTP ${response.status}).`;
+    throw new Error(data?.error || fallback);
+  }
   return data;
 }
 

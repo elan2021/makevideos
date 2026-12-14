@@ -358,7 +358,8 @@ class handler(AppHandler):
             return
 
         headers = {"Authorization": f"Bearer {token}"}
-        if self.command == "POST" and urlsplit(self.path).path.startswith("/api/video/"):
+        if self.command == "POST" and (urlsplit(self.path).path.startswith(("/api/video/", "/api/themes/upload/"))
+                                           or urlsplit(self.path).path == "/api/themes"):
             headers["X-MakeVideos-Upload-Owner"] = hmac.digest(
                 token.encode(), f"video-upload:{identity}".encode(), "sha256"
             ).hex()

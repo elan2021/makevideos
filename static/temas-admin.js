@@ -232,8 +232,25 @@ async function importTheme(file) {
       const query = new URLSearchParams({ animation: animationInput.value });
       const category = catalog.categories.find(({ id }) => id === importCategory.value);
       if (category) query.set("category", category.id);
+      let body = file;
+      let contentType = "application/zip";
+      if (file.size > 4_000_000) {
+        const uploadId = crypto.randomUUID().replaceAll("-", "");
+        const partBytes = 3 * 1024 * 1024;
+        const parts = Math.ceil(file.size / partBytes);
+        for (let index = 0; index < parts; index += 1) {
+          showAdminFeedback("info", `Enviando parte ${index + 1} de ${parts}…`, uploadFeedback);
+          await themeRequest(`/api/themes/upload/${uploadId}/${index}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: file.slice(index * partBytes, (index + 1) * partBytes),
+          });
+        }
+        body = JSON.stringify({ uploadId, parts });
+        contentType = "application/json";
+      }
       const theme = await themeRequest(`/api/themes?${query}`, {
-        method: "POST", headers: { "Content-Type": "application/zip" }, body: file,
+        method: "POST", headers: { "Content-Type": contentType }, body,
       });
       catalog = await themeRequest();
       filter.value = "";

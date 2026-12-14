@@ -41,7 +41,6 @@ VIDEO_JOBS_LOCK = threading.Lock()
 VIDEO_UPLOAD_LOCK = threading.Lock()
 VIDEO_UPLOAD_BYTES = 64 * 1024 * 1024
 VIDEO_PART_BYTES = 3 * 1024 * 1024
-VIDEO_UPLOAD_PARTS = (VIDEO_UPLOAD_BYTES + VIDEO_PART_BYTES - 1) // VIDEO_PART_BYTES
 VIDEO_UPLOAD_TTL = 30 * 60
 THEME_PREVIEW_SLOT = threading.Lock()
 VERTICAL_OFFER_TEMPLATES = {"OfertaDoDia": "Oferta do Dia", "Acougue": "Ofertas do Açougue"}
@@ -387,6 +386,8 @@ class AppHandler(SimpleHTTPRequestHandler):
             self._handle_flyer_upload()
         elif route == "/api/themes":
             self._handle_theme_upload()
+        elif part := re.fullmatch(r"/api/themes/upload/([a-f0-9]{32})/(\d{1,2})", route):
+            self._handle_upload_part("theme", part[1], int(part[2]))
         elif match := re.fullmatch(r"/api/themes/([a-f0-9]{32})/render-preview", route):
             self._handle_theme_render_preview(match.group(1))
         elif route == "/api/soundtracks":
@@ -408,7 +409,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         elif route == "/api/video/image":
             self._handle_video_image()
         elif part := re.fullmatch(r"/api/video/upload/([a-f0-9]{32})/(\d{1,2})", route):
-            self._handle_video_upload_part(part[1], int(part[2]))
+            self._handle_upload_part("video", part[1], int(part[2]))
         elif route == "/api/video/generate":
             self._handle_video_generate()
         elif route == "/spots/complete":
@@ -1169,7 +1170,14 @@ class AppHandler(SimpleHTTPRequestHandler):
             query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
             animation = query.get("animation", [theme_packages.DEFAULT_ANIMATION])[0]
             category_id = query.get("category", [""])[0]
-            theme = theme_packages.import_theme(THEMES_DIR, self.rfile.read(length), animation, category_id=category_id)
+            if self.headers.get_content_type() == "application/json":
+                reference = self._read_json_body()
+                if reference is None:
+                    return
+                payload = self._read_upload("theme", reference)
+            else:
+                payload = self.rfile.read(length)
+            theme = theme_packages.import_theme(THEMES_DIR, payload, animation, category_id=category_id)
         except ValueError as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
@@ -1323,20 +1331,22 @@ class AppHandler(SimpleHTTPRequestHandler):
             return
         self._send_json(HTTPStatus.OK, {"ok": True})
 
-    def _video_upload_folder(self, upload_id: str) -> Path:
+    def _upload_folder(self, kind: str, upload_id: str) -> Path:
         owner = "local"
         if os.environ.get("MASTERAUDIO_DATA_DIR"):
             owner = self.headers.get("X-MakeVideos-Upload-Owner", "")
             if not re.fullmatch(r"[a-f0-9]{64}", owner):
                 raise ValueError("Identificação do envio ausente. Atualize a página e tente novamente.")
-        return DATA_DIR / "video_upload_parts" / owner / upload_id
+        return DATA_DIR / f"{kind}_upload_parts" / owner / upload_id
 
-    def _handle_video_upload_part(self, upload_id: str, index: int) -> None:
+    def _handle_upload_part(self, kind: str, upload_id: str, index: int) -> None:
+        limit = theme_packages.MAX_UPLOAD if kind == "theme" else VIDEO_UPLOAD_BYTES
+        parts = (limit + VIDEO_PART_BYTES - 1) // VIDEO_PART_BYTES
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= VIDEO_PART_BYTES or not 0 <= index < VIDEO_UPLOAD_PARTS:
-                raise ValueError("Parte do vídeo inválida ou grande demais.")
-            folder = self._video_upload_folder(upload_id)
+            if not 0 < length <= VIDEO_PART_BYTES or not 0 <= index < parts:
+                raise ValueError("Parte do arquivo inválida ou grande demais.")
+            folder = self._upload_folder(kind, upload_id)
             content = self.rfile.read(length)
             if len(content) != length:
                 raise ValueError("O envio foi interrompido. Tente novamente.")
@@ -1354,16 +1364,18 @@ class AppHandler(SimpleHTTPRequestHandler):
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
         except OSError:
-            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Não foi possível receber uma parte do vídeo. Tente novamente."})
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Não foi possível receber uma parte do arquivo. Tente novamente."})
             return
         self._send_json(HTTPStatus.OK, {"ok": True})
 
-    def _read_video_upload(self, reference: dict[str, Any]) -> dict[str, Any]:
+    def _read_upload(self, kind: str, reference: dict[str, Any]) -> bytearray:
+        limit = theme_packages.MAX_UPLOAD if kind == "theme" else VIDEO_UPLOAD_BYTES
+        parts = (limit + VIDEO_PART_BYTES - 1) // VIDEO_PART_BYTES
         upload_id, count = reference.get("uploadId"), reference.get("parts")
         if (not isinstance(upload_id, str) or not re.fullmatch(r"[a-f0-9]{32}", upload_id)
-                or type(count) is not int or not 1 <= count <= VIDEO_UPLOAD_PARTS):
+                or type(count) is not int or not 1 <= count <= parts):
             raise ValueError("Envio inválido. Inicie a geração novamente.")
-        folder = self._video_upload_folder(upload_id)
+        folder = self._upload_folder(kind, upload_id)
         content = bytearray()
         with VIDEO_UPLOAD_LOCK:
             try:
@@ -1372,18 +1384,12 @@ class AppHandler(SimpleHTTPRequestHandler):
                 for index in range(count):
                     with (folder / f"{index}.part").open("rb") as part:
                         content.extend(part.read(VIDEO_PART_BYTES + 1))
-                    if len(content) > VIDEO_UPLOAD_BYTES:
-                        raise ValueError("O vídeo excede o limite de 64 MB de dados de entrada.")
+                    if len(content) > limit:
+                        raise ValueError("O arquivo excede o limite de envio.")
             except FileNotFoundError as exc:
-                raise ValueError("O envio do vídeo está incompleto ou expirou. Inicie a geração novamente.") from exc
-            try:
-                data = json.loads(content.decode("utf-8"))
-            except (UnicodeError, ValueError) as exc:
-                raise ValueError("Não foi possível ler os dados enviados para o vídeo.") from exc
-            if not isinstance(data, dict):
-                raise ValueError("Os dados enviados para o vídeo são inválidos.")
+                raise ValueError("O envio está incompleto ou expirou. Inicie a geração novamente.") from exc
             shutil.rmtree(folder)
-        return data
+        return content
 
     def _handle_video_generate(self) -> None:
         data = self._read_json_body(max_bytes=VIDEO_UPLOAD_BYTES)
@@ -1391,7 +1397,9 @@ class AppHandler(SimpleHTTPRequestHandler):
             return
         try:
             if "uploadId" in data:
-                data = self._read_video_upload(data)
+                data = json.loads(self._read_upload("video", data).decode("utf-8"))
+                if not isinstance(data, dict):
+                    raise ValueError("Os dados enviados para o vídeo são inválidos.")
             template = str(data.get("template", "RetailOffers")).strip()
             theme_id = str(data.get("themeId") or "").strip()
             if theme_id:
