@@ -261,26 +261,6 @@ spotMusic.addEventListener("change", updateSpotMusic);
 spotMusicFile.addEventListener("change", updateSpotMusic);
 for (const input of [spotEntry, spotDuck]) input.addEventListener("input", invalidateSpotAudio);
 
-function encodeSpotMp3(buffer) {
-  const left = buffer.getChannelData(0).slice();
-  const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1).slice() : null;
-  const transfers = right ? [left.buffer, right.buffer] : [left.buffer];
-  return new Promise((resolve, reject) => {
-    const worker = new Worker("/spot-mp3-worker.js?v=1", { type: "module" });
-    const fail = () => {
-      worker.terminate();
-      reject(new Error("Não foi possível preparar o MP3."));
-    };
-    worker.addEventListener("error", fail, { once: true });
-    worker.addEventListener("messageerror", fail, { once: true });
-    worker.addEventListener("message", ({ data }) => {
-      worker.terminate();
-      resolve(data);
-    }, { once: true });
-    worker.postMessage({ left, right, sampleRate: buffer.sampleRate }, transfers);
-  });
-}
-
 makeSpotAudio.addEventListener("click", async () => {
   const useAiText = activeTab === spotTabs[1];
   const textField = useAiText ? spotText : spotPastedText;

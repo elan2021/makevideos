@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vídeo por voz</title>
-<link rel="stylesheet" href="/video-por-voz.css?v=20">
+<link rel="stylesheet" href="/video-por-voz.css?v=22">
 <script defer src="/credits.js"></script>
-<script defer src="/spot-audio.js?v=sentence-review-2"></script>
+<script defer src="/spot-audio.js?v=spot-export-1"></script>
 <script defer src="/product-list.js"></script>
 <script defer src="/studio-layout-editor.js?v=cl-1"></script>
 <script defer src="/studio-preview.js?v=voice-editor-2"></script>
 <script defer src="/video-upload.js?v=2"></script>
-<script defer src="/video-por-voz.js?v=21"></script>
+<script defer src="/video-por-voz.js?v=23"></script>
 </head>
 <body>
 <main class="conversation">
@@ -42,7 +42,13 @@
 <div id="spot" hidden>
 <h2>Spot pronto</h2>
 <audio id="spot-audio" controls></audio>
-<a id="spot-download" download="spot.wav">Baixar spot</a>
+<div class="actions spot-export-actions">
+  <a id="spot-download" download="spot.wav">Baixar spot</a>
+  <a id="spot-mp3-download" data-spot-only download="spot.mp3" hidden>Baixar MP3</a>
+  <button id="retry-spot-mp3" data-spot-only type="button" hidden>Preparar MP3 novamente</button>
+  <button id="new-spot" data-spot-only type="button">Novo spot</button>
+</div>
+<p id="spot-export-status" data-spot-only role="status" hidden></p>
 <fieldset data-video-only>
 <legend>Tema do vídeo</legend>
 <button type="button" id="theme" aria-haspopup="dialog">Escolher tema</button>
@@ -51,6 +57,12 @@
 <fieldset id="preview-stage" data-video-only hidden>
 <legend>Editar prévia</legend>
 <p>Escolha a oferta e ajuste os elementos antes de confirmar.</p>
+<div class="offer-badge-controls">
+  <label for="offer-badge-upload">Enviar selo da oferta</label>
+  <input type="file" id="offer-badge-upload" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
+  <button type="button" id="remove-offer-badge" hidden>Usar selo do tema</button>
+  <p id="offer-badge-status" role="status" hidden></p>
+</div>
 <div class="voice-preview-frame">
   <img id="theme-preview" alt="" hidden>
   <p id="preview-placeholder" role="status">Carregando a prévia do tema…</p>

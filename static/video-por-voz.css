@@ -132,3 +132,7 @@ html[data-studio-mode="spot"] [data-video-only]{display:none!important}
   .studio-sibling,#listen{font-size:.74rem}
 }
 html:not([data-studio-mode="spot"]) [data-spot-only]{display:none!important}
+.spot-export-actions{align-items:center}
+.spot-export-actions a{display:inline-block;padding:.45rem .65rem;border:1px solid var(--line);border-radius:.55rem;text-decoration:none}
+.spot-export-actions a:hover{border-color:var(--voice)}
+#spot-export-status{color:var(--muted);font-size:.85rem}

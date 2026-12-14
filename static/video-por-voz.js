@@ -30,6 +30,10 @@ const makeSpot = document.querySelector("#make-spot");
 const spot = document.querySelector("#spot");
 const spotAudio = document.querySelector("#spot-audio");
 const spotDownload = document.querySelector("#spot-download");
+const spotMp3Download = document.querySelector("#spot-mp3-download");
+const retrySpotMp3 = document.querySelector("#retry-spot-mp3");
+const spotExportStatus = document.querySelector("#spot-export-status");
+const newSpot = document.querySelector("#new-spot");
 const mediaDialog = document.querySelector("#media-dialog");
 const mediaTitle = document.querySelector("#media-title");
 const mediaList = document.querySelector("#media-list");
@@ -40,6 +44,7 @@ let parts = [];
 let mixedSpot;
 let spotCreditRequest;
 let spotUrl;
+let spotMp3Url;
 const generate = document.querySelector("#generate");
 const edit = document.querySelector("#edit");
 const result = document.querySelector("#result");
@@ -62,6 +67,11 @@ const savedPhotos = new Map();
 const previewStage = document.querySelector("#preview-stage");
 const retryPreview = document.querySelector("#retry-preview");
 const confirmPreview = document.querySelector("#confirm-preview");
+const offerBadgeUpload = document.querySelector("#offer-badge-upload");
+const removeOfferBadge = document.querySelector("#remove-offer-badge");
+const offerBadgeStatus = document.querySelector("#offer-badge-status");
+let badgeData;
+let badgeRequest;
 let selectedTheme;
 let previewAccepted = false;
 let openEditorWhenReady = false;
@@ -388,9 +398,57 @@ function selectTheme(item) {
 
 retryPreview.addEventListener("click", showThemePreview);
 themePreview.addEventListener("error", () => videoPreview.stillFailed());
+function badgeStatus(text) {
+  offerBadgeStatus.textContent = text;
+  offerBadgeStatus.hidden = !text;
+}
+
+offerBadgeUpload.addEventListener("change", async () => {
+  const file = offerBadgeUpload.files[0];
+  offerBadgeUpload.value = "";
+  if (!file || videoBusy) return;
+  const extension = file.name.split(".").at(-1).toLowerCase();
+  const formats = {png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp"};
+  const type = Object.values(formats).includes(file.type) ? file.type : formats[extension];
+  if (!type) {
+    badgeStatus("Escolha uma imagem PNG, JPG ou WebP.");
+    return;
+  }
+  const request = badgeRequest = Symbol();
+  const asset = file.type === type ? file : new Blob([file], {type});
+  badgeStatus("Carregando o selo…");
+  try {
+    const encoded = await readDataUrl(asset);
+    await new Promise((resolve, reject) => {
+      const preview = new Image();
+      preview.onload = resolve;
+      preview.onerror = reject;
+      preview.src = encoded;
+    });
+    if (badgeRequest !== request) return;
+    badgeData = encoded;
+    videoPreview.setAsset("badge", asset);
+    removeOfferBadge.hidden = false;
+    invalidatePreview();
+    badgeStatus("Selo aplicado: " + file.name);
+  } catch {
+    if (badgeRequest === request) badgeStatus("Não foi possível abrir a imagem do selo.");
+  } finally {
+    if (badgeRequest === request) badgeRequest = undefined;
+  }
+});
+
+removeOfferBadge.addEventListener("click", () => {
+  badgeRequest = badgeData = undefined;
+  videoPreview.setAsset("badge");
+  removeOfferBadge.hidden = true;
+  invalidatePreview();
+  badgeStatus("Selo do tema restaurado.");
+});
+
 confirmPreview.addEventListener("click", () => {
-  if (pendingPhotos || videoBusy) {
-    statusLine.textContent = "Aguarde a preparação das fotos.";
+  if (pendingPhotos || badgeRequest || videoBusy) {
+    statusLine.textContent = "Aguarde a preparação das imagens.";
     return;
   }
   openEditorWhenReady = false;
@@ -867,8 +925,13 @@ listen.addEventListener("click", () => {
 
 function resetSpot() {
   if (spotUrl) URL.revokeObjectURL(spotUrl);
-  spotUrl = undefined;
+  if (spotMp3Url) URL.revokeObjectURL(spotMp3Url);
+  spotUrl = spotMp3Url = undefined;
   spotAudio.removeAttribute("src");
+  spotDownload.removeAttribute("href");
+  spotMp3Download.removeAttribute("href");
+  spotMp3Download.hidden = retrySpotMp3.hidden = spotExportStatus.hidden = true;
+  if (spotOnly && !audioBusy) makeSpot.disabled = false;
   mixedSpot = undefined;
   spotCreditRequest = undefined;
   spot.hidden = true;
@@ -902,7 +965,8 @@ async function audioTask(task) {
     showError(error);
   } finally {
     audioBusy = false;
-    for (const element of [voice, script, record, edit, soundtrack, makeSpot]) element.disabled = false;
+    for (const element of [voice, script, record, edit, soundtrack]) element.disabled = false;
+    makeSpot.disabled = Boolean(spotOnly && spotUrl);
     segmentList.inert = false;
     generate.disabled = !previewAccepted;
   }
@@ -982,6 +1046,49 @@ record.addEventListener("click", () => audioTask(async () => {
     : "Regrave os trechos que ficaram sem áudio antes de gerar o spot.";
 }));
 
+async function prepareSpotMp3() {
+  const source = mixedSpot;
+  if (!spotOnly || !source || spotMp3Url) return;
+  retrySpotMp3.hidden = true;
+  spotExportStatus.hidden = false;
+  spotExportStatus.textContent = "Preparando MP3…";
+  try {
+    const context = new OfflineAudioContext(2, 1, SAMPLE_RATE);
+    const buffer = await context.decodeAudioData(source.wav.slice(0));
+    if (mixedSpot !== source) return;
+    const mp3 = await encodeSpotMp3(buffer);
+    if (mixedSpot !== source) return;
+    spotMp3Url = URL.createObjectURL(mp3);
+    spotMp3Download.href = spotMp3Url;
+    spotMp3Download.hidden = false;
+    spotExportStatus.hidden = true;
+  } catch {
+    if (mixedSpot !== source) return;
+    spotExportStatus.textContent = "Não foi possível preparar o MP3. O WAV está disponível.";
+    retrySpotMp3.hidden = false;
+  }
+}
+
+retrySpotMp3.addEventListener("click", prepareSpotMp3);
+newSpot.addEventListener("click", () => {
+  if (!spotOnly || audioBusy || scriptRequest) return;
+  resetSegments();
+  chat.replaceChildren();
+  shop = spotBrief = script.value = input.value = "";
+  scriptPronunciations = [];
+  scriptStatus.hidden = true;
+  regenerateScript.textContent = "Gerar roteiro com IA";
+  selectedVoice = selectedTrack = undefined;
+  voice.textContent = "Escolher locutor";
+  soundtrack.textContent = "Escolher trilha";
+  review.hidden = true;
+  answer.hidden = false;
+  statusLine.textContent = "";
+  login.hidden = true;
+  message("Qual é o nome do negócio?");
+  input.focus();
+});
+
 makeSpot.addEventListener("click", () => audioTask(async () => {
   if (spotOnly && spotUrl) return;
   if (!parts.length) throw new Error("Grave os trechos primeiro.");
@@ -1012,6 +1119,7 @@ makeSpot.addEventListener("click", () => audioTask(async () => {
   statusLine.textContent = "";
   if (spotOnly) {
     message("O spot está pronto. Você pode ouvir e baixar o áudio.");
+    void prepareSpotMp3();
     return;
   }
   message("O spot está pronto. Ouça o resultado e escolha o tema para gerar o vídeo.");
@@ -1037,8 +1145,8 @@ async function waitForVideo(statusUrl) {
 
 generate.addEventListener("click", async () => {
   if (!mixedSpot || !previewAccepted || !selectedTheme || scriptRequest || audioBusy || videoBusy) return;
-  if (pendingPhotos) {
-    statusLine.textContent = "Aguarde a preparação das fotos.";
+  if (pendingPhotos || badgeRequest) {
+    statusLine.textContent = "Aguarde a preparação das imagens.";
     return;
   }
   videoBusy = true;
@@ -1061,7 +1169,7 @@ generate.addEventListener("click", async () => {
         });
         videoSubmission = createVideoSubmission({
           template: "RetailOffers", format: "9:16", locale: "pt-BR", themeId,
-          brand: shop, title: "Ofertas da semana", offers: videoOffers, narrationData, narrationText: text,
+          brand: shop, title: "Ofertas da semana", offers: videoOffers, badgeData, narrationData, narrationText: text,
         });
       }
       try {
