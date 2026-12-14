@@ -29,7 +29,7 @@
       <div class="studio-header">
         <span class="badge">Chatterbox PT-BR · Modal GPU</span>
         <h1>Clonar uma voz</h1>
-        <p>Envie uma amostra limpa de 1 a 30 segundos (WAV, MP3 ou M4A). O áudio será convertido para WAV e salvo para gerar spots na GPU do Modal.</p>
+        <p>Grave pelo microfone ou envie uma amostra limpa de 1 a 30 segundos (WAV, MP3 ou M4A). O áudio será convertido para WAV e salvo para gerar spots na GPU do Modal.</p>
       </div>
 
       <form id="cloneForm" novalidate>
@@ -53,8 +53,18 @@
             name="referenceFile"
             class="file-input"
             accept="audio/*,.wav,.mp3,.m4a,.ogg"
-            required
           />
+        </div>
+
+        <div class="field-group">
+          <div>
+            <button type="button" class="inline-btn" id="recordReference" aria-describedby="recordReferenceStatus">Gravar pelo microfone</button>
+            <button type="button" class="inline-btn" id="cancelReferenceRecording" hidden>Cancelar gravação</button>
+            <span id="referenceRecordingTime" hidden aria-label="Tempo de gravação"></span>
+          </div>
+          <p id="recordReferenceStatus" class="field-hint" role="status" hidden></p>
+          <audio id="recordedReferencePreview" class="voice-item-audio" controls preload="metadata" aria-label="Prévia da amostra gravada" hidden></audio>
+          <div><button type="button" class="inline-btn" id="discardReference" hidden>Descartar amostra</button></div>
         </div>
 
         <div id="cloneFeedback" class="feedback" role="status" aria-live="polite" hidden></div>
@@ -77,6 +87,6 @@
     </section>
   </main>
 
-  <script src="/clonar.js?v=2"></script>
+  <script src="/clonar.js?v=microfone-1"></script>
 </body>
 </html>
