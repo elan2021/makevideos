@@ -1,18 +1,6 @@
 const cloneForm = document.getElementById("cloneForm");
 const voiceNameInput = document.getElementById("voiceName");
 const referenceFileInput = document.getElementById("referenceFile");
-const recordReference = document.getElementById("recordReference");
-const cancelReferenceRecording = document.getElementById("cancelReferenceRecording");
-const referenceRecordingTime = document.getElementById("referenceRecordingTime");
-const recordReferenceStatus = document.getElementById("recordReferenceStatus");
-const recordedReferencePreview = document.getElementById("recordedReferencePreview");
-const discardReference = document.getElementById("discardReference");
-const MAX_REFERENCE_SECONDS = 30;
-const canRecordReference = Boolean(window.MediaRecorder && navigator.mediaDevices?.getUserMedia);
-let referenceRecording;
-let recordedReference;
-let referenceUrl;
-let cloneSaving = false;
 const cloneFeedback = document.getElementById("cloneFeedback");
 const cloneBtn = document.getElementById("cloneBtn");
 const voicesList = document.getElementById("voicesList");
@@ -44,147 +32,10 @@ function showFeedback(type, message) {
 }
 
 function setLoading(isLoading) {
-  cloneSaving = isLoading;
-  syncRecordingControls();
+  cloneBtn.disabled = isLoading;
   cloneBtn.querySelector(".btn-loader").hidden = !isLoading;
   cloneBtn.querySelector(".btn-text").textContent = isLoading ? "Processando WAV..." : "Salvar voz clonada";
 }
-
-function recordingStatus(text) {
-  recordReferenceStatus.textContent = text;
-  recordReferenceStatus.hidden = !text;
-}
-
-function syncRecordingControls() {
-  const recording = referenceRecording?.recorder?.state === "recording";
-  const busy = Boolean(referenceRecording);
-  cloneBtn.disabled = cloneSaving || busy;
-  referenceFileInput.disabled = cloneSaving || busy;
-  discardReference.disabled = cloneSaving || busy;
-  recordReference.disabled = cloneSaving || !canRecordReference || (busy && !recording);
-  recordReference.textContent = recording ? "Parar gravação" : "Gravar pelo microfone";
-  cancelReferenceRecording.hidden = !busy;
-  referenceRecordingTime.hidden = !busy || !referenceRecording.recorder;
-  discardReference.hidden = !recordedReference;
-}
-
-function clearRecordedReference() {
-  if (referenceUrl) URL.revokeObjectURL(referenceUrl);
-  referenceUrl = recordedReference = undefined;
-  recordedReferencePreview.pause();
-  recordedReferencePreview.removeAttribute("src");
-  recordedReferencePreview.load();
-  recordedReferencePreview.hidden = true;
-  syncRecordingControls();
-}
-
-function releaseReferenceRecording(state) {
-  clearTimeout(state.limit);
-  clearInterval(state.clock);
-  for (const track of state.stream?.getTracks() || []) track.stop();
-  if (referenceRecording === state) {
-    referenceRecording = undefined;
-    syncRecordingControls();
-  }
-}
-
-function finishReferenceRecording() {
-  if (referenceRecording?.recorder?.state !== "recording") return;
-  referenceRecording.recorder.stop();
-  syncRecordingControls();
-}
-
-recordReference.addEventListener("click", async () => {
-  if (referenceRecording) {
-    finishReferenceRecording();
-    return;
-  }
-  if (!canRecordReference || cloneSaving) return;
-  const state = {chunks: []};
-  referenceRecording = state;
-  syncRecordingControls();
-  recordingStatus("Aguardando acesso ao microfone…");
-  recordedReferencePreview.pause();
-  try {
-    state.stream = await navigator.mediaDevices.getUserMedia({audio: true});
-    if (referenceRecording !== state) {
-      releaseReferenceRecording(state);
-      return;
-    }
-    const recorder = state.recorder = new MediaRecorder(state.stream);
-    recorder.addEventListener("dataavailable", ({data}) => {
-      if (data.size) state.chunks.push(data);
-    });
-    recorder.addEventListener("error", () => {
-      if (referenceRecording !== state) return;
-      releaseReferenceRecording(state);
-      recordingStatus("A gravação falhou. Tente novamente ou envie um arquivo.");
-    });
-    recorder.addEventListener("stop", () => {
-      if (referenceRecording !== state) return;
-      releaseReferenceRecording(state);
-      const blob = new Blob(state.chunks, {type: recorder.mimeType || state.chunks[0]?.type || "audio/webm"});
-      if (!blob.size) {
-        recordingStatus("Nenhum áudio foi gravado. Tente de novo.");
-        return;
-      }
-      clearRecordedReference();
-      recordedReference = blob;
-      referenceFileInput.value = "";
-      referenceUrl = URL.createObjectURL(blob);
-      recordedReferencePreview.src = referenceUrl;
-      recordedReferencePreview.hidden = false;
-      syncRecordingControls();
-      recordingStatus("Amostra gravada. Ouça antes de salvar a voz.");
-    });
-    recorder.start();
-    const started = Date.now();
-    referenceRecordingTime.textContent = "0:00 / 0:30";
-    state.clock = setInterval(() => {
-      const seconds = Math.min(MAX_REFERENCE_SECONDS, Math.floor((Date.now() - started) / 1000));
-      referenceRecordingTime.textContent = "0:" + String(seconds).padStart(2, "0") + " / 0:30";
-    }, 250);
-    state.limit = setTimeout(finishReferenceRecording, MAX_REFERENCE_SECONDS * 1000);
-    syncRecordingControls();
-    recordingStatus("Gravando. Fale perto do microfone em um lugar silencioso.");
-  } catch {
-    if (referenceRecording !== state) return;
-    releaseReferenceRecording(state);
-    recordingStatus("Não consegui acessar o microfone. Confira a permissão ou envie um arquivo.");
-  }
-});
-
-function cancelReferenceCapture() {
-  const state = referenceRecording;
-  if (!state) return;
-  releaseReferenceRecording(state);
-  if (state.recorder?.state === "recording") state.recorder.stop();
-}
-
-cancelReferenceRecording.addEventListener("click", () => {
-  cancelReferenceCapture();
-  recordingStatus("Gravação cancelada.");
-});
-
-discardReference.addEventListener("click", () => {
-  clearRecordedReference();
-  recordingStatus("Amostra descartada.");
-  recordReference.focus();
-});
-
-referenceFileInput.addEventListener("change", () => {
-  if (!referenceFileInput.files[0]) return;
-  clearRecordedReference();
-  recordingStatus("");
-});
-
-window.addEventListener("pagehide", event => {
-  cancelReferenceCapture();
-  if (!event.persisted && referenceUrl) URL.revokeObjectURL(referenceUrl);
-});
-
-syncRecordingControls();
-if (!canRecordReference) recordingStatus("O microfone não está disponível neste navegador. Você pode enviar um arquivo.");
 
 function encodeMonoWav(audioBuffer) {
   const sampleRate = audioBuffer.sampleRate;
@@ -272,11 +123,10 @@ studioLogoutBtn.addEventListener("click", () => {
 
 cloneForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (cloneSaving || referenceRecording) return;
   cloneFeedback.hidden = true;
 
   const name = voiceNameInput.value.trim();
-  const file = recordedReference || referenceFileInput.files[0];
+  const file = referenceFileInput.files[0];
 
   if (name.length < 2) {
     showFeedback("error", "Informe um nome para a voz.");
@@ -285,7 +135,7 @@ cloneForm.addEventListener("submit", async (event) => {
   }
 
   if (!file) {
-    showFeedback("error", "Grave ou selecione um áudio de referência.");
+    showFeedback("error", "Selecione um áudio de referência.");
     referenceFileInput.focus();
     return;
   }
@@ -296,8 +146,7 @@ cloneForm.addEventListener("submit", async (event) => {
     const ctx = new OfflineAudioContext(1, 1, 24000);
     const decoded = await ctx.decodeAudioData(await file.arrayBuffer());
 
-    const duration = recordedReference ? Math.min(decoded.duration, MAX_REFERENCE_SECONDS) : decoded.duration;
-    if (duration < 1 || duration > MAX_REFERENCE_SECONDS) {
+    if (decoded.duration < 1 || decoded.duration > 30) {
       showFeedback(
         "error",
         `O áudio tem ${decoded.duration.toFixed(1)}s. Envie uma referência entre 1 e 30 segundos.`
@@ -305,7 +154,7 @@ cloneForm.addEventListener("submit", async (event) => {
       return;
     }
 
-    const resampler = new OfflineAudioContext(1, Math.ceil(duration * 24000), 24000);
+    const resampler = new OfflineAudioContext(1, Math.ceil(decoded.duration * 24000), 24000);
     const src = resampler.createBufferSource();
     src.buffer = decoded;
     src.connect(resampler.destination);
@@ -324,7 +173,7 @@ cloneForm.addEventListener("submit", async (event) => {
       body: JSON.stringify({
         cadastroId: currentUser?.id ? Number(currentUser.id) : null,
         name,
-        durationSec: duration,
+        durationSec: decoded.duration,
         wavBase64: uint8ToBase64(wavBytes),
       }),
     });
@@ -337,8 +186,6 @@ cloneForm.addEventListener("submit", async (event) => {
 
     showFeedback("success", data.message || "Voz clonada salva!");
     cloneForm.reset();
-    clearRecordedReference();
-    recordingStatus("");
     loadVoices();
   } catch (err) {
     showFeedback(
