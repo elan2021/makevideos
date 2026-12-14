@@ -66,6 +66,8 @@ let selectedTheme;
 let previewAccepted = false;
 let openEditorWhenReady = false;
 let videoBusy = false;
+let videoSubmission;
+let videoJob;
 const videoPreview = spotOnly ? null : createStudioPreview({
   host: document.querySelector("#studioMotionPreview"),
   still: themePreview,
@@ -358,6 +360,8 @@ function updatePreviewOffers() {
 
 function invalidatePreview() {
   previewAccepted = false;
+  videoSubmission = videoJob = undefined;
+  generate.textContent = "Gerar MP4";
   confirmPreview.textContent = "Confirmar prévia";
   generate.disabled = true;
   result.hidden = true;
@@ -1019,9 +1023,13 @@ async function waitForVideo(statusUrl) {
   const deadline = Date.now() + 30 * 60 * 1000;
   while (Date.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 1500));
-    const job = await readJson(statusUrl, {cache: "no-store"});
-    if (job.status === "error") throw new Error(job.message || "Não foi possível renderizar.");
-    if (job.status === "done") return job.downloadUrl;
+    const job = await readVideoJson(statusUrl, {cache: "no-store"},
+      "A conexão caiu ao consultar o vídeo. Toque em Tentar novamente para acompanhar o mesmo render.", 5);
+    if (job.status === "error") {
+      videoSubmission = videoJob = undefined;
+      throw new Error(job.message || "Não foi possível renderizar.");
+    }
+    if (job.status === "done" && job.downloadUrl) return job.downloadUrl;
     statusLine.textContent = job.message || "Renderizando o vídeo…";
   }
   throw new Error("A renderização excedeu o tempo de espera.");
@@ -1042,28 +1050,43 @@ generate.addEventListener("click", async () => {
   result.hidden = true;
   login.hidden = true;
   try {
-    await generationCredits.check("video");
-    const {wav, text} = mixedSpot;
-    const narrationData = await readDataUrl(new Blob([wav], {type: "audio/wav"}));
-    statusLine.textContent = "Enviando o vídeo para renderização…";
-    const videoOffers = offers.map(offer => {
-      const visualLayout = videoPreview.getOfferLayout(offer);
-      return Object.keys(visualLayout).length ? {...offer, visualLayout} : offer;
-    });
-    const job = await submitVideo({
-      template: "RetailOffers", format: "9:16", locale: "pt-BR", themeId,
-      brand: shop, title: "Ofertas da semana", offers: videoOffers, narrationData, narrationText: text,
-    }, detail => { statusLine.textContent = detail; });
-    const url = await waitForVideo(job.statusUrl);
+    if (!videoJob) {
+      if (!videoSubmission) {
+        await generationCredits.check("video");
+        const {wav, text} = mixedSpot;
+        const narrationData = await readDataUrl(new Blob([wav], {type: "audio/wav"}));
+        const videoOffers = offers.map(offer => {
+          const visualLayout = videoPreview.getOfferLayout(offer);
+          return Object.keys(visualLayout).length ? {...offer, visualLayout} : offer;
+        });
+        videoSubmission = createVideoSubmission({
+          template: "RetailOffers", format: "9:16", locale: "pt-BR", themeId,
+          brand: shop, title: "Ofertas da semana", offers: videoOffers, narrationData, narrationText: text,
+        });
+      }
+      try {
+        const job = await sendVideoSubmission(videoSubmission, detail => { statusLine.textContent = detail; });
+        videoJob = job.statusUrl || (job.jobId && "/api/video/status/" + encodeURIComponent(job.jobId));
+        if (!videoJob) throw new Error("O renderizador não retornou o identificador do vídeo.");
+      } catch (error) {
+        if ([400, 404, 413].includes(error.status)) videoSubmission = undefined;
+        throw error;
+      }
+    }
+    statusLine.textContent = "Acompanhando a renderização…";
+    const url = await waitForVideo(videoJob);
     document.querySelector("#video").src = url;
     document.querySelector("#download").href = url;
     result.hidden = false;
+    videoJob = videoSubmission = undefined;
+    generate.textContent = "Gerar MP4";
     statusLine.textContent = "";
     message("Seu vídeo está pronto. Você pode assistir ou baixar o MP4.");
   } catch (error) {
     showError(error);
   } finally {
     videoBusy = false;
+    generate.textContent = videoJob || videoSubmission ? "Tentar novamente" : "Gerar MP4";
     generate.disabled = !previewAccepted;
     edit.disabled = false;
     record.disabled = voice.disabled = script.disabled = false;
