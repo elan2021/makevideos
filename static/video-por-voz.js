@@ -8,6 +8,13 @@ const input = document.querySelector("#input");
 const reviewOffers = document.querySelector("#review-offers");
 const review = document.querySelector("#review");
 const script = document.querySelector("#script");
+const regenerateScript = document.querySelector("#regenerate-script");
+const scriptStatus = document.querySelector("#script-status");
+const scriptPrice = new Intl.NumberFormat("pt-BR", {
+  useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2,
+});
+let scriptRequest;
+let scriptPronunciations = [];
 const voice = document.querySelector("#voice");
 const listen = document.querySelector("#listen");
 const statusLine = document.querySelector("#status");
@@ -681,16 +688,80 @@ function renderOfferPhotos() {
   products.hidden = !offers.length;
 }
 
+function scriptPayload(previous) {
+  const brief = [
+    "Escreva um roteiro de varejo animado e natural, com uma abertura e um convite final específicos para estas ofertas. " +
+      "Use um trecho curto por produto, com nomes na ordem informada. Escreva preços e medidas por extenso para gravação.",
+    previous ? "Crie uma nova abordagem. Use a versão anterior abaixo apenas para evitar repetir a abertura e o encerramento:\n" +
+      previous.slice(0, 500) + "\n[…]\n" + previous.slice(-280) : "",
+  ].filter(Boolean).join("\n\n");
+  return {
+    brief,
+    kind: "auto",
+    duration: Math.max(20, 10 + offers.length * 6),
+    brand: shop.slice(0, 60),
+    tone: "Locução de varejo animada e natural",
+    offers: offers.map(({name, price, size}) => {
+      const saleUnit = size.trim().match(/^(?:(?:por|o)\s+|\/\s*)?(kg|quilo|l|litro|un\.?|unidade)$/i);
+      return {
+        name: name.slice(0, 80),
+        price: scriptPrice.format(price),
+        size: saleUnit ? "" : size.slice(0, 40),
+        unit: saleUnit?.[1] || "",
+      };
+    }),
+  };
+}
+
+async function generateAiScript(previous = "") {
+  if (scriptRequest || audioBusy || videoBusy || !offers.length) return;
+  const request = new AbortController();
+  scriptRequest = request;
+  script.readOnly = true;
+  regenerateScript.disabled = record.disabled = generate.disabled = true;
+  scriptStatus.hidden = false;
+  scriptStatus.textContent = "Gerando roteiro com IA…";
+  try {
+    const result = await readJson("/api/audio/script", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(scriptPayload(previous)),
+      signal: request.signal,
+    });
+    if (scriptRequest !== request) return;
+    const text = typeof result.text === "string" ? result.text.trim() : "";
+    if (text.length < 5 || /\[[^\]\n]+\]/.test(text)) {
+      throw new Error("A IA não retornou um roteiro completo. Tente gerar novamente.");
+    }
+    resetSegments();
+    script.value = text;
+    scriptPronunciations = Array.isArray(result.pronunciation) ? result.pronunciation : [];
+    regenerateScript.textContent = "Gerar outra versão";
+    scriptStatus.hidden = true;
+    message("O roteiro está pronto. Confira o texto e escolha o locutor para gravar os trechos.");
+  } catch (error) {
+    if (scriptRequest !== request) return;
+    scriptStatus.textContent = error.message || "Não foi possível gerar o roteiro. Tente novamente.";
+    if (error.status === 401) showError(error);
+  } finally {
+    if (scriptRequest === request) {
+      scriptRequest = undefined;
+      script.readOnly = false;
+      regenerateScript.disabled = record.disabled = false;
+      generate.disabled = !previewAccepted;
+    }
+  }
+}
+
+regenerateScript.addEventListener("click", () => generateAiScript(script.value.trim()));
+
 function showReview() {
   answer.hidden = true;
   review.hidden = false;
-  script.value = [
-    "Alô, clientes do " + shop + ", confiram as nossas ofertas!",
-    ...offers.map(({name, size, price}) =>
-      name + (size ? ", " + size : "") + ", por " + currency.format(price) + "!"),
-    "Venha aproveitar no " + shop + "!",
-  ].map(spokenLine).join("\n");
-  message("Confira o roteiro por extenso, escolha o locutor e grave os trechos.");
+  script.value = "";
+  scriptPronunciations = [];
+  regenerateScript.textContent = "Gerar roteiro com IA";
+  void generateAiScript();
 }
 
 reviewOffers.addEventListener("click", showReview);
@@ -744,6 +815,11 @@ answer.addEventListener("submit", (event) => {
 });
 
 edit.addEventListener("click", () => {
+  scriptRequest?.abort();
+  scriptRequest = undefined;
+  script.readOnly = false;
+  regenerateScript.disabled = record.disabled = false;
+  scriptStatus.hidden = true;
   review.hidden = true;
   answer.hidden = false;
   result.hidden = true;
@@ -790,7 +866,7 @@ function resetSegments() {
 
 let audioBusy = false;
 async function audioTask(task) {
-  if (audioBusy) return;
+  if (audioBusy || scriptRequest || videoBusy) return;
   audioBusy = true;
   login.hidden = true;
   for (const element of [voice, script, record, edit, soundtrack, makeSpot]) element.disabled = true;
@@ -809,7 +885,7 @@ async function audioTask(task) {
 }
 
 async function recordPart(part) {
-  const spoken = spokenLine(part.text.trim());
+  const spoken = applyAiPronunciation(spokenLine(part.text.trim()), scriptPronunciations);
   if (!spoken) throw new Error("Digite o texto do trecho antes de gravar.");
   const text = part.text;
   part.note.textContent = "Gravando…";
@@ -917,7 +993,7 @@ async function waitForVideo(statusUrl) {
 }
 
 generate.addEventListener("click", async () => {
-  if (!mixedSpot || !previewAccepted || !selectedTheme || audioBusy || videoBusy) return;
+  if (!mixedSpot || !previewAccepted || !selectedTheme || scriptRequest || audioBusy || videoBusy) return;
   if (pendingPhotos) {
     statusLine.textContent = "Aguarde a preparação das fotos.";
     return;
