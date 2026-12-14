@@ -286,9 +286,9 @@ function applyAiPronunciation(text, pronunciations) {
   });
 }
 
-async function generateVoiceWav(voiceId, text, onStatus, { spot = false } = {}) {
+async function generateVoiceWav(voiceId, text, onStatus, { spot = false, reuse = true } = {}) {
   const sig = JSON.stringify([voiceId, text]);
-  if (!spot && cachedNarration?.sig === sig) return cachedNarration;
+  if (reuse && !spot && cachedNarration?.sig === sig) return cachedNarration;
 
   onStatus("Gerando locução no Qwen3 TTS local...");
   const response = await fetch(spot ? "/spots/spot" : "/spots/voice", {
@@ -318,4 +318,37 @@ async function generateVoiceWav(voiceId, text, onStatus, { spot = false } = {}) 
   const narration = await waitForQwenJob(data.job, onStatus);
   cachedNarration = { sig, ...narration };
   return cachedNarration;
+}
+
+function combineReviewedSpeech(review) {
+  if (review.parts.some(part => part.text !== part.generatedText || !part.audio)) {
+    throw new Error("Refaça as frases editadas antes de gerar o vídeo ou baixar a locução.");
+  }
+  const length = review.parts.reduce((total, part) => total + part.audio.buffer.length, 0);
+  const context = new OfflineAudioContext(1, 1, SAMPLE_RATE);
+  const buffer = context.createBuffer(1, length, SAMPLE_RATE);
+  const arrayBuffer = new ArrayBuffer(44 + length * 2);
+  const header = new DataView(arrayBuffer);
+  for (const [offset, value] of [[0, "RIFF"], [8, "WAVEfmt "], [36, "data"]]) {
+    new Uint8Array(arrayBuffer, offset, value.length).set(new TextEncoder().encode(value));
+  }
+  header.setUint32(4, 36 + length * 2, true);
+  header.setUint32(16, 16, true);
+  header.setUint16(20, 1, true);
+  header.setUint16(22, 1, true);
+  header.setUint32(24, SAMPLE_RATE, true);
+  header.setUint32(28, SAMPLE_RATE * 2, true);
+  header.setUint16(32, 2, true);
+  header.setUint16(34, 16, true);
+  header.setUint32(40, length * 2, true);
+  let offset = 0;
+  for (const part of review.parts) {
+    const samples = part.audio.buffer.getChannelData(0);
+    buffer.copyToChannel(samples, 0, offset);
+    for (const sample of samples) {
+      header.setInt16(44 + offset * 2, Math.round(Math.max(-1, Math.min(1, sample)) * 32767), true);
+      offset++;
+    }
+  }
+  return {buffer, arrayBuffer, text: review.parts.map(part => part.text).join(" ")};
 }

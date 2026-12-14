@@ -30,6 +30,12 @@ ROUTE_PARAM = "__make_videos_path"
 SESSION_NAME = "__Host-makevideos-session"
 SESSION_LIFETIME = 8 * 60 * 60
 LOGIN_ASSETS = {"/styles.css", "/make-videos-logo.png", "/login-hosted.js"}
+PUBLIC_VOICE_PAGE = {
+    "/video-por-voz", "/video-por-voz/", "/video-por-voz.html",
+    "/video-por-voz.css", "/video-por-voz-bg.png", "/video-por-voz.js",
+    "/studio-layout-editor.js", "/studio-preview.js", "/credits.js",
+    "/spot-audio.js", "/product-list.js", "/video-upload.js",
+}
 HOSTED_USER = {"ownerName": "Make Videos", "establishmentName": "Make Videos"}
 REQUEST_ID = re.compile(r"[a-f0-9]{32}")
 GENERATION_STATUS = re.compile(r"/(?:api/video/status/|spots/voice/)([a-f0-9]{32})")
@@ -54,7 +60,7 @@ class handler(AppHandler):
         route = urlsplit(self.path).path
         password = os.environ.get("MASTERAUDIO_PREVIEW_PASSWORD", "")
         otp_config = login_otp.delivery_config()
-        if self.command in {"GET", "HEAD"} and route in LOGIN_ASSETS:
+        if self.command in {"GET", "HEAD"} and route in (LOGIN_ASSETS | PUBLIC_VOICE_PAGE):
             return True
         if self.command in {"GET", "HEAD"} and route in {"/", "/login", "/login.html"}:
             self.path = "/login-hosted.html"

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vídeo por voz</title>
+<link rel="stylesheet" href="/video-por-voz.css?v=17">
+<script defer src="/credits.js"></script>
+<script defer src="/spot-audio.js?v=sentence-review-2"></script>
+<script defer src="/product-list.js"></script>
+<script defer src="/studio-layout-editor.js?v=cl-1"></script>
+<script defer src="/studio-preview.js?v=voice-editor-2"></script>
+<script defer src="/video-upload.js"></script>
+<script defer src="/video-por-voz.js?v=18"></script>
+</head>
+<body>
+<main class="conversation">
+<header class="conversation-header">
+  <div class="conversation-avatar" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="conversation-title"><h1>Vídeo por voz</h1><p>Assistente de criação</p></div>
+  <button id="listen" type="button" aria-pressed="false">Ativar guia falado</button>
+</header>
+<div class="conversation-body" id="conversation-body">
+<div class="conversation-flow">
+<div id="chat" role="log" aria-label="Conversa"></div>
+<fieldset id="products" hidden>
+<legend>Produtos e fotos</legend>
+<button type="button" id="find-images">Buscar fotos de todos os produtos</button>
+<div id="offer-images"></div>
+</fieldset>
+<form id="review" hidden>
+<label for="script">Roteiro por extenso</label><textarea id="script" rows="5" maxlength="4000" required></textarea>
+<div class="actions"><button type="button" id="voice">Escolher locutor</button><button class="primary" id="record">Gravar trechos</button><button type="button" id="edit">Editar ofertas</button></div>
+<fieldset id="segments" hidden>
+<legend>Revisar trechos gravados</legend>
+<div id="segment-list"></div>
+<div class="actions"><button type="button" id="soundtrack">Escolher trilha</button><button type="button" class="primary" id="make-spot">Gerar spot</button></div>
+</fieldset>
+<div id="spot" hidden>
+<h2>Spot pronto</h2>
+<audio id="spot-audio" controls></audio>
+<a id="spot-download" download="spot.wav">Baixar spot</a>
+<fieldset>
+<legend>Tema do vídeo</legend>
+<button type="button" id="theme" aria-haspopup="dialog">Escolher tema</button>
+<p id="theme-selection">Nenhum tema selecionado.</p>
+</fieldset>
+<fieldset id="preview-stage" hidden>
+<legend>Editar prévia</legend>
+<p>Escolha a oferta e ajuste os elementos antes de confirmar.</p>
+<div class="voice-preview-frame">
+  <img id="theme-preview" alt="" hidden>
+  <p id="preview-placeholder" role="status">Carregando a prévia do tema…</p>
+  <div id="studioMotionPreview" aria-hidden="true"></div>
+</div>
+<div class="actions">
+  <button id="preview-play" type="button" hidden>Reproduzir ou pausar prévia</button>
+  <button id="studioLayoutToggle" type="button" aria-controls="studioLayoutControls" hidden>Editar prévia</button>
+  <button id="retry-preview" type="button" hidden>Recarregar prévia</button>
+</div>
+<div id="studioLayoutControls" hidden>
+  <div class="studio-layout-selects">
+    <label>Elemento <select id="studioLayoutLayer"></select></label>
+    <label id="studioLayoutOfferField" hidden>Oferta <select id="studioLayoutOffer"></select></label>
+  </div>
+  <div id="studioLayoutFields" class="studio-layout-fields"></div>
+  <button id="studioLayoutReset" type="button">Restaurar elemento</button>
+</div>
+<button class="primary" type="button" id="confirm-preview" disabled>Confirmar prévia</button>
+</fieldset>
+<button class="primary" type="button" id="generate" disabled>Gerar MP4</button>
+</div>
+</form>
+<p id="status" role="status"></p>
+<a id="login" href="/login" target="_blank" rel="noopener" hidden>Entrar no Make Videos em outra aba</a>
+<div id="result" hidden><video id="video" controls playsinline></video><a id="download" download>Baixar MP4</a></div>
+</div>
+</div>
+<footer class="composer">
+<form id="answer">
+  <label class="visually-hidden" for="input">Sua resposta</label>
+  <div class="composer-input">
+    <textarea id="input" rows="1" maxlength="2500" placeholder="Digite sua mensagem" enterkeyhint="send" required></textarea>
+    <button class="primary" type="submit">Enviar</button>
+  </div>
+  <button id="review-offers" type="button" hidden>Revisar ofertas</button>
+</form>
+</footer>
+<dialog id="media-dialog" aria-labelledby="media-title">
+<form method="dialog"><button>Fechar</button></form>
+<h2 id="media-title"></h2>
+<p id="media-status" role="status"></p>
+<ul id="media-list"></ul>
+</dialog>
+<dialog id="theme-dialog" aria-labelledby="theme-title">
+<form method="dialog"><button>Fechar</button></form>
+<h2 id="theme-title">Escolher tema do vídeo</h2>
+<p id="theme-status" role="status"></p>
+<button type="button" id="reload-themes" hidden>Tentar carregar novamente</button>
+<div id="theme-list" aria-label="Temas disponíveis"></div>
+</dialog>
+</main>
+</body>
+</html>

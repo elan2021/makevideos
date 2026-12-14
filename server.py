@@ -572,7 +572,8 @@ class AppHandler(SimpleHTTPRequestHandler):
         page = {
             "/": "/index.html",
             "/login": "/login.html",
-            "/studio": "/studio.html",
+            "/studio": "/video-por-voz.html",
+            "/video-por-voz": "/video-por-voz.html",
             "/encarte": "/encarte.html",
             "/spot-publicitario": "/spot-publicitario.html",
             "/admin/ajustes": "/ajustes-admin.html",

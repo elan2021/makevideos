@@ -1,9 +1,27 @@
 "use strict";
 
-function createStudioPreview({ host, still, placeholder, toggle }) {
+let studioPreviewBundle;
+function loadStudioPreviewPlayer() {
+  if (typeof window.mountStudioPreview === "function") return Promise.resolve();
+  if (!studioPreviewBundle) {
+    studioPreviewBundle = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "/theme-live.js";
+      script.onload = () => {
+        if (typeof window.mountStudioPreview === "function") resolve();
+        else script.onerror();
+      };
+      script.onerror = () => { studioPreviewBundle = null; script.remove(); reject(new Error("Editor visual indisponível.")); };
+      document.head.append(script);
+    });
+  }
+  return studioPreviewBundle;
+}
+
+
+function createStudioPreview({ host, still, placeholder, toggle, onStateChange }) {
   const preference = matchMedia("(prefers-reduced-motion: reduce)");
   const media = {};
-  let loadPlayer;
   let player;
   let theme;
   let themeRequest;
@@ -42,6 +60,7 @@ function createStudioPreview({ host, still, placeholder, toggle }) {
     placeholder.hidden = ready || !still.hidden;
     host.setAttribute("aria-label", theme ? `Prévia animada — ${theme.name}` : "Prévia animada das ofertas");
     editor.sync(editing && ready && visible, ready && visible, offers.slice(0, 20));
+    onStateChange?.({ ready: ready && visible, editing, failed: Boolean(theme?.failed) });
   }
 
   function waitForArtwork(current) {
@@ -74,23 +93,6 @@ function createStudioPreview({ host, still, placeholder, toggle }) {
       stopWatching = () => {};
     };
     check();
-  }
-
-  function bundle() {
-    if (typeof window.mountStudioPreview === "function") return Promise.resolve();
-    if (!loadPlayer) {
-      loadPlayer = new Promise((resolve, reject) => {
-        const script = document.createElement("script");
-        script.src = "/theme-live.js";
-        script.onload = () => {
-          if (typeof window.mountStudioPreview === "function") resolve();
-          else script.onerror();
-        };
-        script.onerror = () => { loadPlayer = null; script.remove(); reject(new Error("Editor visual indisponível.")); };
-        document.head.append(script);
-      });
-    }
-    return loadPlayer;
   }
 
   function schedule() {
@@ -145,13 +147,14 @@ function createStudioPreview({ host, still, placeholder, toggle }) {
       editing = false;
       editor.bind(null);
       current.details = null;
+      current.failed = true;
       if (player) { player.dispose(); player = null; }
       placeholder.textContent = "Não foi possível abrir a prévia animada.";
       updateControls();
     };
     try {
       const [, details] = await Promise.all([
-        bundle(),
+        loadStudioPreviewPlayer(),
         themeRequestJson(`/api/themes/${id}/adjustments`, controller.signal),
       ]);
       if (theme !== current) return;
@@ -179,6 +182,7 @@ function createStudioPreview({ host, still, placeholder, toggle }) {
 
   return {
     select,
+    setEditing,
     update(nextOffers, nextBrand, nextFormat) {
       offers = nextOffers;
       brand = nextBrand;
