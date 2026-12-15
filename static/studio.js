@@ -257,7 +257,7 @@ function setVideoLoading(isLoading, label = "") {
 function updateOutputSummary() {
   const offers = getVideoOffers();
   const count = offers.length;
-  studioPreview.update(offers, videoBrand.value, videoFormat.value);
+  studioPreview.update(offers, videoBrand.value, videoFormat.value, aiValidity.value.trim());
   outputProducts.textContent = count ? String(count) : "Nenhum adicionado";
   outputVoice.textContent = voiceSelection ? voiceSelection.name || voiceSelection.id : "Selecione na etapa de locução";
   document.getElementById("monitorFormat").textContent = videoFormat.value;
@@ -584,6 +584,7 @@ async function generateReelForgeVideo() {
     format: videoFormat.value,
     brand: videoBrand.value.trim() || "Minha loja",
     title: videoTitle.value.trim() || "Ofertas da semana",
+    validity: aiValidity.value.trim(),
   };
   if (selectedThemeId) payload.themeId = selectedThemeId;
   payload.offers = getVideoOffers().map(({ editorKey, ...offer }) => {
@@ -678,6 +679,7 @@ function dataUrlFromFile(file) {
 
 /* ---------- Events ---------- */
 
+aiValidity.addEventListener("input", updateOutputSummary);
 tabPaste.addEventListener("click", () => switchTab("paste"));
 tabAi.addEventListener("click", () => switchTab("ai"));
 tabPaste.parentElement.addEventListener("keydown", (event) => {

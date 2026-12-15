@@ -87,12 +87,15 @@ function showArtwork(source, alt, caption) {
 }
 
 function fillLayers(draft) {
-  const groups = [...layerGroups];
+  const canva = Object.keys(draft?.l1Layers || {}).some(key => key.startsWith("pdf-"));
+  const groups = canva ? layerGroups.map(([label, options]) => [label, Object.fromEntries(
+    Object.entries(options).filter(([key]) => key in draft.defaults.layout),
+  )]).filter(([, options]) => Object.keys(options).length) : [...layerGroups];
   if (draft?.l1Layers) {
     const entries = Object.entries(draft.l1Layers)
       .filter(([key]) => key in draft.defaults.layout)
       .map(([key, item]) => [key, item.name]);
-    groups.push(["Elementos do Carrinho Cheio", Object.fromEntries(entries)]);
+    if (entries.length) groups.push([canva ? "Elementos da arte" : "Elementos do Carrinho Cheio", Object.fromEntries(entries)]);
   }
   for (const select of [layerSelect, liveLayerSelect]) {
     select.replaceChildren(...groups.map(([label, items]) => {

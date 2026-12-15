@@ -73,6 +73,14 @@ def artwork_palette(folder, theme):
         layers.get("l1-base-cabecalho", {}).get("file") or art.get("headline"),
         layers.get("l1-placa-preco", {}).get("file") or art.get("pricePlate"),
     )
+    canva = {key: layer for key, layer in layers.items() if key.startswith("pdf-")}
+    if canva:
+        def largest(role):
+            layers_for_role = [layer for key, layer in canva.items() if key.endswith(f"-{role}")]
+            layer = max(layers_for_role, key=lambda item: item["box"]["width"] * item["box"]["height"], default={})
+            return layer.get("file")
+        names = (theme.get("preview", (None,))[0] if theme.get("preview") else names[0],
+                 largest("headline"), largest("priceplate") or largest("price"))
     files = []
     for name in names:
         try:

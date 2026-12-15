@@ -288,7 +288,11 @@ def import_theme(root, payload, animation=DEFAULT_ANIMATION, *, category_id=""):
                 }
                 preview = _image(archive, entries, data["preview"], "preview", stage) if data["preview"] else None
                 record = {**data, "art": art, "preview": preview, "id": theme_id, "animation": animation}
-                if data["name"] == l1_layers.NAME:
+                if "canva-layers.json" in entries:
+                    record["l1Layers"] = l1_layers.read_canva_layers(
+                        archive, entries, _image, stage, MAX_UNPACKED - images_size,
+                    )
+                elif data["name"] == l1_layers.NAME:
                     layers = l1_layers.read_layers(archive, entries, _image, stage, MAX_UNPACKED - images_size)
                     if layers:
                         record["l1Layers"] = layers
@@ -367,7 +371,7 @@ def editable_theme(root, theme_id):
         art = {key: f"/api/themes/{theme_id}/assets/{key}?file={name}" if name else None
                for key, name in theme["art"].items()}
         layers = {key: {"src": f"/api/themes/{theme_id}/assets/{key}?file={item['file']}",
-                        "name": item["name"], "box": item["box"]}
+                        "name": item["name"], "box": item["box"], **({"color": item["color"]} if "color" in item else {})}
                   for key, item in theme.get("l1Layers", {}).items()}
         result = {**_editable_theme(theme), "art": art, "transitionPalette": artwork_palette(root / theme_id, theme)}
         if layers:
@@ -393,6 +397,13 @@ def read_art(root, theme_id, layer, version=None):
         return (root / theme_id / name).read_bytes(), mime
 
 
+def adjustable_layer_keys(theme):
+    layers = theme.get("l1Layers", {})
+    if any(key.startswith("pdf-") for key in layers):
+        return {key for key in layers if key.endswith("-decor")}
+    return l1_layers.ADJUSTABLE if layers else ()
+
+
 def _with_adjustments(theme, settings):
     if not isinstance(settings, dict) or settings.keys() != set(ADJUSTABLE):
         raise ValueError("Informe os ajustes do tema.")
@@ -401,7 +412,7 @@ def _with_adjustments(theme, settings):
         raise ValueError("Escolha uma animação disponível.")
     validation = _manifest({
         "version": 1, "art": theme["art"], **{key: settings[key] for key in ADJUSTABLE if key != "animation"},
-    }, l1_layers.ADJUSTABLE if theme.get("l1Layers") else ())
+    }, adjustable_layer_keys(theme))
     return {**theme, **{key: validation[key] for key in validation if key in ADJUSTABLE}, "animation": animation}
 
 
@@ -420,7 +431,7 @@ def save_adjustments(root, theme_id, settings, revision):
 
 
 def validate_offer_layout(layout, skin):
-    _validate_layout(layout, l1_layers.ADJUSTABLE if skin.get("l1Layers") else ())
+    _validate_layout(layout, adjustable_layer_keys(skin))
 
 
 def snapshot_for_render(root, theme_id, *, adjustments=None, layout_overrides=None):
@@ -446,7 +457,7 @@ def snapshot_for_render(root, theme_id, *, adjustments=None, layout_overrides=No
             filename = entry["file"]
             name = "theme-" + filename
             files[name] = (root / theme_id / filename).read_bytes()
-            layers[key] = {"src": name, "name": entry["name"], "box": entry["box"]}
+            layers[key] = {**{key: value for key, value in entry.items() if key != "file"}, "src": name}
         transition_palette = artwork_palette(root / theme_id, theme)
     skin = {**{key: theme[key] for key in ("layout", "colors", "soundEffects")}, "art": art, "themeId": theme_id,
             "animation": theme.get("animation", DEFAULT_ANIMATION), "transitionPalette": transition_palette}

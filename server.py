@@ -1201,10 +1201,14 @@ class AppHandler(SimpleHTTPRequestHandler):
                 if result.get("l1Layers"):
                     import l1_layers
 
-                    result["defaults"]["layout"].update(l1_layers.SCENE_LAYOUT)
+                    layer_keys = theme_packages.adjustable_layer_keys(result)
+                    if any(key.startswith("pdf-") for key in result["l1Layers"]):
+                        result["defaults"]["layout"] = dict(result["settings"]["layout"])
+                    else:
+                        result["defaults"]["layout"].update(l1_layers.SCENE_LAYOUT)
                     result["defaults"]["layout"].update({
                         key: layer["box"] for key, layer in result["l1Layers"].items()
-                        if key in l1_layers.ADJUSTABLE
+                        if key in layer_keys
                     })
                 result["limits"] = theme_packages.LAYOUT_LIMITS
         except theme_packages.ThemeRevisionConflict as exc:

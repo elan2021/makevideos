@@ -29,6 +29,7 @@ function createStudioPreview({ host, still, placeholder, toggle, onStateChange }
   let stopWatching = () => {};
   let offers = [];
   let brand = "";
+  let validity = "";
   let format = "9:16";
   let playing = !preference.matches;
   let visible = true;
@@ -108,8 +109,9 @@ function createStudioPreview({ host, still, placeholder, toggle, onStateChange }
       }));
       const photos = selectedOffers.map(({ imageData }) => imageData || undefined);
       if (!items.length) {
+        const useThemeSample = Object.keys(active.details.l1Layers || {}).some(id => id.startsWith("pdf-"));
         items.push({ name: "Produto de teste", price: 0, unit: "un.", visualLayout: editor.layout() });
-        photos.push("/api/themes/preview-product");
+        photos.push(useThemeSample ? undefined : "/api/themes/preview-product");
       }
       const { settings, id, art, l1Layers, transitionPalette } = active.details;
       player.draw({
@@ -183,10 +185,11 @@ function createStudioPreview({ host, still, placeholder, toggle, onStateChange }
   return {
     select,
     setEditing,
-    update(nextOffers, nextBrand, nextFormat) {
+    update(nextOffers, nextBrand, nextFormat, nextValidity = "") {
       offers = nextOffers;
       brand = nextBrand;
       format = nextFormat;
+      validity = nextValidity;
       updateControls();
       schedule();
     },
