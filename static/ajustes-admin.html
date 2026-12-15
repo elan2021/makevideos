@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css?v=make-videos" />
   <link rel="stylesheet" href="/studio-workspace.css?v=3" />
-  <link rel="stylesheet" href="/ajustes-admin.css" />
+  <link rel="stylesheet" href="/ajustes-admin.css?v=canva-canvas-1" />
 </head>
 <body class="studio-body video-studio">
   <a class="skip-to-editor" href="#selecao">Ir para os temas</a>
@@ -104,7 +104,10 @@
                 <div id="liveThemeArtwork" class="live-theme-artwork"></div>
                 <div id="liveLayerSelection" class="live-layer-selection" hidden>
                   <button type="button" class="live-layer-handle move-handle" data-gesture="move" aria-label="Mover camada" title="Arraste para mover"></button>
-                  <button type="button" class="live-layer-handle size-handle" data-gesture="resize" aria-label="Redimensionar camada" title="Arraste para redimensionar"></button>
+                  <button type="button" class="live-layer-handle size-handle" data-gesture="resize" data-corner="top-left" aria-label="Redimensionar pelo canto superior esquerdo"></button>
+                  <button type="button" class="live-layer-handle size-handle" data-gesture="resize" data-corner="top-right" aria-label="Redimensionar pelo canto superior direito"></button>
+                  <button type="button" class="live-layer-handle size-handle" data-gesture="resize" data-corner="bottom-left" aria-label="Redimensionar pelo canto inferior esquerdo"></button>
+                  <button type="button" class="live-layer-handle size-handle" data-gesture="resize" data-corner="bottom-right" aria-label="Redimensionar pelo canto inferior direito"></button>
                 </div>
               </div>
             </div>
@@ -116,7 +119,7 @@
             <button type="button" id="playThemeMotion" class="inline-btn" aria-pressed="false">Ver animação e transição</button>
             <label for="liveLayerSelect">Camada selecionada</label>
             <select id="liveLayerSelect"></select>
-            <p id="liveThemeHint">Arraste a camada para movê-la. Puxe a alça quadrada para mudar o tamanho. Use as setas para ajustes finos.</p>
+            <p id="liveThemeHint">Arraste a camada para movê-la. Puxe um dos cantos para mudar o tamanho. Use as setas para ajustes finos.</p>
           </div>
           <p id="adjustPreviewState" class="adjust-preview-state" role="status" hidden></p>
           <div id="adjustFeedback" class="feedback" role="status" hidden></div>
@@ -127,6 +130,6 @@
     </div>
   </main>
   <script src="/theme-cards.js"></script>
-  <script src="/ajustes-admin.js?v=3"></script>
+  <script src="/ajustes-admin.js?v=canva-canvas-1"></script>
 </body>
 </html>

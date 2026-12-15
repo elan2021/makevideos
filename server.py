@@ -1202,8 +1202,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                     import l1_layers
 
                     layer_keys = theme_packages.adjustable_layer_keys(result)
-                    if any(key.startswith("pdf-") for key in result["l1Layers"]):
-                        result["defaults"]["layout"] = dict(result["settings"]["layout"])
+                    if "canvaLayout" in result:
+                        result["defaults"]["layout"] = result.pop("canvaLayout")
                     else:
                         result["defaults"]["layout"].update(l1_layers.SCENE_LAYOUT)
                     result["defaults"]["layout"].update({

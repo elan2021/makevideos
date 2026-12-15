@@ -265,7 +265,8 @@ function createStudioLayoutEditor(host, { onToggle, onChange }) {
   frame.addEventListener("pointermove", event => {
     if (!gesture || gesture.id !== event.pointerId) return;
     const { area, start, x, y, corner, visual, elementBounds } = gesture;
-    const { width, height } = theme.defaults.layout.paper;
+    const width = 941;
+    const height = 1672;
     const screenX = event.clientX - x;
     const screenY = event.clientY - y;
     const dx = screenX / area.width * width;

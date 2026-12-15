@@ -65,9 +65,12 @@
   box-shadow: 0 0 0 1px #fff4cd;
   background: var(--accent);
 }
-.move-handle { top: -13px; left: -13px; cursor: move; }
+.move-handle { top: -13px; left: calc(50% - 13px); cursor: move; }
 .move-handle::before { border-radius: 50%; }
-.size-handle { right: -13px; bottom: -13px; cursor: nwse-resize; }
+.size-handle[data-corner="top-left"] { left: -13px; top: -13px; cursor: nwse-resize; }
+.size-handle[data-corner="top-right"] { right: -13px; top: -13px; cursor: nesw-resize; }
+.size-handle[data-corner="bottom-left"] { left: -13px; bottom: -13px; cursor: nesw-resize; }
+.size-handle[data-corner="bottom-right"] { right: -13px; bottom: -13px; cursor: nwse-resize; }
 .live-theme-controls { display: grid; gap: 6px; margin-bottom: 12px; }
 .live-theme-controls button { margin-bottom: 4px; }
 .live-theme-controls label { font-size: .85rem; font-weight: 700; }

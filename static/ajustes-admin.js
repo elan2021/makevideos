@@ -16,6 +16,7 @@ const liveArtwork = element("liveThemeArtwork");
 const liveSelection = element("liveLayerSelection");
 const liveLayerSelect = element("liveLayerSelect");
 const playThemeMotion = element("playThemeMotion");
+const artboard = { width: 941, height: 1672 };
 
 const layerGroups = [
   ["Produto e preço", {
@@ -69,7 +70,10 @@ function showFeedback(type, message) {
 
 function updatePreviewState() {
   previewVersion += 1;
-  if (activeLivePreview()) scheduleLivePreview();
+  if (activeLivePreview()) {
+    drawLiveSelection();
+    scheduleLivePreview();
+  }
   else if (renderedVersion >= 0) {
     previewState.textContent = "Dados alterados. Atualize a prévia para conferir.";
     previewState.hidden = false;
@@ -161,17 +165,19 @@ function layerBox(layer) {
 
 function drawLiveSelection() {
   if (!activeLivePreview()) return;
-  const { width, height } = selectedDraft.defaults.layout.paper;
+  const { width, height } = artboard;
   const box = layerBox(layerSelect.value);
-  const fit = (value, total) => Math.min(98, Math.max(2, value / total * 100));
-  const x = Math.min(96, fit(box.x, width));
-  const y = Math.min(96, fit(box.y, height));
+  const fit = (value, total) => Math.min(100, Math.max(0, value / total * 100));
+  const left = fit(box.x, width);
+  const top = fit(box.y, height);
+  const right = fit(box.x + box.width, width);
+  const bottom = fit(box.y + box.height, height);
+  liveSelection.hidden = right <= left || bottom <= top;
+  if (liveSelection.hidden) return;
   Object.assign(liveSelection.style, {
-    left: x + "%", top: y + "%",
-    width: Math.max(2, fit(box.x + box.width, width) - x) + "%",
-    height: Math.max(2, fit(box.y + box.height, height) - y) + "%",
+    left: left + "%", top: top + "%",
+    width: (right - left) + "%", height: (bottom - top) + "%",
   });
-  liveSelection.hidden = false;
 }
 
 function useStaticPreview() {
@@ -225,6 +231,9 @@ function scheduleLivePreview() {
     product.name ||= "Produto de teste";
     liveEditor.draw({
       theme: { ...structuredClone(selectedDraft.settings), themeId: selectedDraft.id,
+        layout: selectedDraft.isCanva
+          ? Object.fromEntries(Object.keys(selectedDraft.defaults.layout).map(key => [key, layerBox(key)]))
+          : selectedDraft.settings.layout,
         l1Layers: selectedDraft.l1Layers, transitionPalette: selectedDraft.transitionPalette },
       art: selectedDraft.art, product,
       photo: photoUrl || (element("useSamplePhoto").checked ? "/api/themes/preview-product" : undefined),
@@ -283,6 +292,24 @@ function applyGesture(layer, original, start, changes) {
   updatePreviewState();
 }
 
+function resizeLayer(start, dx, dy, corner = "bottom-right") {
+  const left = corner.endsWith("left");
+  const top = corner.startsWith("top");
+  const fit = (key, value) => {
+    const [min, max] = selectedDraft.limits[key];
+    return Math.max(min, Math.min(max, value));
+  };
+  const width = fit("width", start.width + (left ? -dx : dx));
+  const height = fit("height", start.height + (top ? -dy : dy));
+  const changes = {
+    width, height,
+    ...(left ? { x: start.x + start.width - width } : {}),
+    ...(top ? { y: start.y + start.height - height } : {}),
+  };
+  if (start.fontSize !== undefined) changes.fontSize = start.fontSize * height / start.height;
+  return changes;
+}
+
 function stopGesture() {
   gesture = undefined;
   delete liveSurface.dataset.gesture;
@@ -292,12 +319,13 @@ liveSurface.addEventListener("pointerdown", (event) => {
   if (!activeLivePreview() || playingMotion || event.button !== 0 || !event.isPrimary) return;
   const handle = event.target.closest(".live-layer-handle");
   const hit = document.elementsFromPoint(event.clientX, event.clientY)
-    .find((item) => item.dataset.themeLayer && liveArtwork.contains(item));
+    .map(item => item.closest("[data-theme-layer]"))
+    .find(item => item && liveArtwork.contains(item) && item.dataset.themeLayer in selectedDraft.defaults.layout);
   const layer = handle ? layerSelect.value : hit?.dataset.themeLayer;
   if (!layer || !chooseLayer(layer)) return;
   const mode = handle?.dataset.gesture || "move";
   gesture = {
-    layer, mode, pointer: event.pointerId, x: event.clientX, y: event.clientY,
+    layer, mode, corner: handle?.dataset.corner, pointer: event.pointerId, x: event.clientX, y: event.clientY,
     start: layerBox(layer), original: { ...selectedDraft.settings.layout[layer] },
     bounds: liveSurface.getBoundingClientRect(),
   };
@@ -311,17 +339,15 @@ liveSurface.addEventListener("dragstart", (event) => event.preventDefault());
 
 document.addEventListener("pointermove", (event) => {
   if (!gesture || event.pointerId !== gesture.pointer) return;
-  const { layer, mode, x, y, bounds, start, original } = gesture;
-  const { width, height } = selectedDraft.defaults.layout.paper;
+  const { layer, mode, corner, x, y, bounds, start, original } = gesture;
+  const { width, height } = artboard;
   const dx = (event.clientX - x) * width / bounds.width;
   const dy = (event.clientY - y) * height / bounds.height;
   if (mode === "move") {
     applyGesture(layer, original, start, { x: start.x + dx, y: start.y + dy });
     return;
   }
-  const changes = { width: start.width + dx, height: start.height + dy };
-  if (start.fontSize !== undefined) changes.fontSize = start.fontSize * Math.max(1, changes.height) / start.height;
-  applyGesture(layer, original, start, changes);
+  applyGesture(layer, original, start, resizeLayer(start, dx, dy, corner));
 });
 
 for (const type of ["pointerup", "pointercancel"]) {
@@ -340,11 +366,8 @@ liveSurface.addEventListener("keydown", (event) => {
   const start = layerBox(layer);
   const step = event.shiftKey ? 10 : 1;
   const changes = event.target.dataset.gesture === "resize"
-    ? { width: start.width + step * offset[0], height: start.height + step * offset[1] }
+    ? resizeLayer(start, step * offset[0], step * offset[1], event.target.dataset.corner)
     : { x: start.x + step * offset[0], y: start.y + step * offset[1] };
-  if (event.target.dataset.gesture === "resize" && start.fontSize !== undefined) {
-    changes.fontSize = start.fontSize * Math.max(1, changes.height) / start.height;
-  }
   applyGesture(layer, selectedDraft.settings.layout[layer], start, changes);
 });
 
@@ -384,7 +407,7 @@ function showEditor(draft, layer = "product") {
   element("editAnimation").replaceChildren(...catalog.animations.map(({ id, name }) => new Option(name, id)));
   element("editAnimation").value = draft.settings.animation;
   element("editEffects").checked = draft.settings.soundEffects;
-  layerSelect.value = layer;
+  layerSelect.value = layer in draft.defaults.layout ? layer : "product";
   renderLayer();
   renderColors();
   updateButtons();
@@ -394,7 +417,8 @@ function showEditor(draft, layer = "product") {
 
 async function loadThemeDraft(id) {
   const data = await themeRequest(`/api/themes/${id}/adjustments`, { cache: "no-store" });
-  return { ...data, savedName: data.name, baseline: JSON.stringify(data.settings) };
+  return { ...data, isCanva: Object.keys(data.l1Layers || {}).some(key => key.startsWith("pdf-")),
+    savedName: data.name, baseline: JSON.stringify(data.settings) };
 }
 
 window.addEventListener("focus", async () => {

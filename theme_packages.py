@@ -292,6 +292,7 @@ def import_theme(root, payload, animation=DEFAULT_ANIMATION, *, category_id=""):
                     record["l1Layers"] = l1_layers.read_canva_layers(
                         archive, entries, _image, stage, MAX_UNPACKED - images_size,
                     )
+                    record["sourceLayout"] = data["layout"]
                 elif data["name"] == l1_layers.NAME:
                     layers = l1_layers.read_layers(archive, entries, _image, stage, MAX_UNPACKED - images_size)
                     if layers:
@@ -365,6 +366,27 @@ def _editable_theme(theme):
     return {**public_theme(theme), "settings": settings, "revision": revision}
 
 
+def _canva_layout(theme):
+    groups = {}
+    for key, layer in theme.get("l1Layers", {}).items():
+        if key.startswith("pdf-"):
+            role = key.split("-", 2)[2]
+            role = "pricePlate" if role == "priceplate" else role
+            if role in BOXES and role != "paper":
+                groups.setdefault(role, []).append(layer["box"])
+    layout = {}
+    for role, boxes in groups.items():
+        x = min(box["x"] for box in boxes)
+        y = min(box["y"] for box in boxes)
+        width = max(box["x"] + box["width"] for box in boxes) - x
+        height = max(box["y"] + box["height"] for box in boxes) - y
+        box = {"x": x, "y": y, "width": width, "height": height}
+        if role in TEXT:
+            box["fontSize"] = max(8, min(450, round(height * 1.16, 2)))
+        layout[role] = {axis: round(value, 3) for axis, value in box.items()}
+    return {**layout, **theme.get("sourceLayout", {})}
+
+
 def editable_theme(root, theme_id):
     with _theme_files:
         theme = get_theme(root, theme_id)
@@ -376,6 +398,8 @@ def editable_theme(root, theme_id):
         result = {**_editable_theme(theme), "art": art, "transitionPalette": artwork_palette(root / theme_id, theme)}
         if layers:
             result["l1Layers"] = layers
+            if any(key.startswith("pdf-") for key in layers):
+                result["canvaLayout"] = _canva_layout(theme)
         return result
 
 
@@ -459,7 +483,10 @@ def snapshot_for_render(root, theme_id, *, adjustments=None, layout_overrides=No
             files[name] = (root / theme_id / filename).read_bytes()
             layers[key] = {**{key: value for key, value in entry.items() if key != "file"}, "src": name}
         transition_palette = artwork_palette(root / theme_id, theme)
-    skin = {**{key: theme[key] for key in ("layout", "colors", "soundEffects")}, "art": art, "themeId": theme_id,
+    layout = _canva_layout(theme)
+    for key, box in theme["layout"].items():
+        layout[key] = {**layout.get(key, {}), **box}
+    skin = {**{key: theme[key] for key in ("colors", "soundEffects")}, "layout": layout, "art": art, "themeId": theme_id,
             "animation": theme.get("animation", DEFAULT_ANIMATION), "transitionPalette": transition_palette}
     if layers:
         skin["l1Layers"] = layers
