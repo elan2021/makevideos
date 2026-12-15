@@ -163,22 +163,59 @@ function layerBox(layer) {
   return { ...selectedDraft.defaults.layout[layer], ...selectedDraft.settings.layout[layer] };
 }
 
-function drawLiveSelection() {
-  if (!activeLivePreview()) return;
-  const { width, height } = artboard;
-  const box = layerBox(layerSelect.value);
-  const fit = (value, total) => Math.min(100, Math.max(0, value / total * 100));
-  const left = fit(box.x, width);
-  const top = fit(box.y, height);
-  const right = fit(box.x + box.width, width);
-  const bottom = fit(box.y + box.height, height);
-  liveSelection.hidden = right <= left || bottom <= top;
-  if (liveSelection.hidden) return;
-  Object.assign(liveSelection.style, {
-    left: left + "%", top: top + "%",
-    width: (right - left) + "%", height: (bottom - top) + "%",
+let selectionFrame = 0;
+function refreshLiveSelection() {
+  if (!activeLivePreview() || selectionFrame) return;
+  selectionFrame = requestAnimationFrame(() => {
+    selectionFrame = 0;
+    drawLiveSelection();
   });
 }
+
+const measureArtwork = createArtworkBounds(refreshLiveSelection);
+
+function selectedArtwork(layer) {
+  const key = CSS.escape(layer);
+  const element = liveArtwork.querySelector(`[data-theme-layer="${key}"], [data-l1-part="${key}"]`);
+  if (!element) return null;
+  const role = `-${layer.toLowerCase()}`;
+  const hasParts = selectedDraft.isCanva && layer === "headline"
+    && Object.keys(selectedDraft.l1Layers).filter(id => id.endsWith(role)).length > 1;
+  if (hasParts) return null;
+  const visual = measureArtwork(element);
+  return visual ? { visual, element: element.getBoundingClientRect() } : null;
+}
+
+function drawLiveSelection() {
+  if (!activeLivePreview()) return;
+  const layer = layerSelect.value;
+  const area = liveSurface.getBoundingClientRect();
+  const artwork = selectedArtwork(layer);
+  const box = layerBox(layer);
+  const visual = artwork?.visual ?? new DOMRect(
+    area.left + box.x * area.width / artboard.width,
+    area.top + box.y * area.height / artboard.height,
+    box.width * area.width / artboard.width,
+    box.height * area.height / artboard.height,
+  );
+  const left = Math.max(visual.left, area.left);
+  const top = Math.max(visual.top, area.top);
+  const right = Math.min(visual.right, area.right);
+  const bottom = Math.min(visual.bottom, area.bottom);
+  liveSelection.hidden = !Number.isFinite(left + top + right + bottom) || right <= left || bottom <= top;
+  if (liveSelection.hidden) return;
+  Object.assign(liveSelection.style, {
+    left: (left - area.left) + "px", top: (top - area.top) + "px",
+    width: (right - left) + "px", height: (bottom - top) + "px",
+  });
+}
+
+new MutationObserver(refreshLiveSelection).observe(liveArtwork, {
+  attributes: true, attributeFilter: ["style", "src"], childList: true, characterData: true, subtree: true,
+});
+new ResizeObserver(refreshLiveSelection).observe(liveSurface);
+liveArtwork.addEventListener("load", refreshLiveSelection, true);
+document.fonts.ready.then(refreshLiveSelection);
 
 function useStaticPreview() {
   stopThemeMotion();
@@ -292,19 +329,34 @@ function applyGesture(layer, original, start, changes) {
   updatePreviewState();
 }
 
-function resizeLayer(start, dx, dy, corner = "bottom-right") {
+function resizeLayer(start, dx, dy, corner = "bottom-right", artwork) {
   const left = corner.endsWith("left");
   const top = corner.startsWith("top");
   const fit = (key, value) => {
     const [min, max] = selectedDraft.limits[key];
     return Math.max(min, Math.min(max, value));
   };
-  const width = fit("width", start.width + (left ? -dx : dx));
-  const height = fit("height", start.height + (top ? -dy : dy));
+  let width = fit("width", start.width + (left ? -dx : dx));
+  let height = fit("height", start.height + (top ? -dy : dy));
+  let anchorX = Number(left);
+  let anchorY = Number(top);
+  if (artwork?.element.width && artwork.element.height) {
+    const { visual, element, area } = artwork;
+    const xDirection = visual.width * artboard.width / area.width * (left ? -1 : 1);
+    const yDirection = visual.height * artboard.height / area.height * (top ? -1 : 1);
+    const scale = 1 + (dx * xDirection + dy * yDirection) / (xDirection ** 2 + yDirection ** 2);
+    const minScale = Math.max(selectedDraft.limits.width[0] / start.width, selectedDraft.limits.height[0] / start.height);
+    const maxScale = Math.min(selectedDraft.limits.width[1] / start.width, selectedDraft.limits.height[1] / start.height);
+    const bounded = Math.max(minScale, Math.min(maxScale, scale));
+    width = start.width * bounded;
+    height = start.height * bounded;
+    anchorX = ((left ? visual.right : visual.left) - element.left) / element.width;
+    anchorY = ((top ? visual.bottom : visual.top) - element.top) / element.height;
+  }
   const changes = {
+    x: start.x + (start.width - width) * anchorX,
+    y: start.y + (start.height - height) * anchorY,
     width, height,
-    ...(left ? { x: start.x + start.width - width } : {}),
-    ...(top ? { y: start.y + start.height - height } : {}),
   };
   if (start.fontSize !== undefined) changes.fontSize = start.fontSize * height / start.height;
   return changes;
@@ -324,10 +376,12 @@ liveSurface.addEventListener("pointerdown", (event) => {
   const layer = handle ? layerSelect.value : hit?.dataset.themeLayer;
   if (!layer || !chooseLayer(layer)) return;
   const mode = handle?.dataset.gesture || "move";
+  const bounds = liveSurface.getBoundingClientRect();
+  const artwork = mode === "resize" ? selectedArtwork(layer) : null;
   gesture = {
     layer, mode, corner: handle?.dataset.corner, pointer: event.pointerId, x: event.clientX, y: event.clientY,
     start: layerBox(layer), original: { ...selectedDraft.settings.layout[layer] },
-    bounds: liveSurface.getBoundingClientRect(),
+    bounds, artwork: artwork ? { ...artwork, area: bounds } : undefined,
   };
   event.preventDefault();
   liveSurface.focus({ preventScroll: true });
@@ -347,7 +401,7 @@ document.addEventListener("pointermove", (event) => {
     applyGesture(layer, original, start, { x: start.x + dx, y: start.y + dy });
     return;
   }
-  applyGesture(layer, original, start, resizeLayer(start, dx, dy, corner));
+  applyGesture(layer, original, start, resizeLayer(start, dx, dy, corner, gesture.artwork));
 });
 
 for (const type of ["pointerup", "pointercancel"]) {
