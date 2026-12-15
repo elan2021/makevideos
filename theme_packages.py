@@ -45,17 +45,23 @@ def animation_options():
     return [{"id": key, **details} for key, details in ANIMATIONS.items()]
 
 
-def _validate_layout(layout, extra_layout=()):
+def _validate_layout(layout, extra_layout=(), removable=()):
     if not isinstance(layout, dict) or layout.keys() - (BOXES | set(extra_layout)):
         raise ValueError("O layout contém um elemento desconhecido.")
     fields = LAYOUT_LIMITS
     for key, box in layout.items():
         allowed = set(fields) if key in TEXT else set(fields) - {"fontSize"}
+        if key in removable:
+            allowed.add("hidden")
         if key == "product":
             allowed.add("zIndex")
         if not isinstance(box, dict) or box.keys() - allowed:
             raise ValueError(f"Posição inválida para {key}.")
         for field, value in box.items():
+            if field == "hidden":
+                if type(value) is not bool:
+                    raise ValueError(f"Visibilidade inválida para {key}.")
+                continue
             if field == "zIndex":
                 if type(value) is not int or value not in (-1, 0):
                     raise ValueError("Use -1 ou 0 em product.zIndex.")
@@ -64,7 +70,7 @@ def _validate_layout(layout, extra_layout=()):
             if type(value) not in (int, float) or not low <= value <= high or not math.isfinite(value):
                 raise ValueError(f"Valor inválido em {key}.{field}.")
 
-def _manifest(data, extra_layout=()):
+def _manifest(data, extra_layout=(), removable=()):
     if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1:
         raise ValueError("O theme.json precisa declarar a versão 1.")
     unknown = data.keys() - {"version", "name", "preview", "art", "layout", "colors", "soundEffects"}
@@ -86,7 +92,7 @@ def _manifest(data, extra_layout=()):
         raise ValueError("Use cores no formato #RRGGBB para ink, price e unit.")
 
     layout = data.get("layout", {})
-    _validate_layout(layout, extra_layout)
+    _validate_layout(layout, extra_layout, removable)
 
     sound = data.get("soundEffects", True)
     if not isinstance(sound, bool):
@@ -428,6 +434,13 @@ def adjustable_layer_keys(theme):
     return l1_layers.ADJUSTABLE if layers else ()
 
 
+def _removable_canva_layers(theme):
+    layers = theme.get("l1Layers", {})
+    if not any(key.startswith("pdf-") for key in layers):
+        return ()
+    return _canva_layout(theme).keys() | set(adjustable_layer_keys(theme))
+
+
 def _with_adjustments(theme, settings):
     if not isinstance(settings, dict) or settings.keys() != set(ADJUSTABLE):
         raise ValueError("Informe os ajustes do tema.")
@@ -436,7 +449,7 @@ def _with_adjustments(theme, settings):
         raise ValueError("Escolha uma animação disponível.")
     validation = _manifest({
         "version": 1, "art": theme["art"], **{key: settings[key] for key in ADJUSTABLE if key != "animation"},
-    }, adjustable_layer_keys(theme))
+    }, adjustable_layer_keys(theme), _removable_canva_layers(theme))
     return {**theme, **{key: validation[key] for key in validation if key in ADJUSTABLE}, "animation": animation}
 
 

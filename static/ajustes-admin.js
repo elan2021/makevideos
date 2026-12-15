@@ -15,6 +15,7 @@ const liveSurface = element("liveThemeSurface");
 const liveArtwork = element("liveThemeArtwork");
 const liveSelection = element("liveLayerSelection");
 const liveLayerSelect = element("liveLayerSelect");
+const toggleLayerVisibility = element("toggleLayerVisibility");
 const playThemeMotion = element("playThemeMotion");
 const artboard = { width: 941, height: 1672 };
 
@@ -105,7 +106,11 @@ function fillLayers(draft) {
     select.replaceChildren(...groups.map(([label, items]) => {
       const group = document.createElement("optgroup");
       group.label = label;
-      group.append(...Object.entries(items).map(([id, name]) => new Option(name, id)));
+      group.append(...Object.entries(items).map(([id, name]) => {
+        const option = new Option(name, id);
+        option.dataset.label = name;
+        return option;
+      }));
       return group;
     }));
   }
@@ -156,12 +161,38 @@ function renderLayer() {
   element("resetLayer").disabled = !Object.keys(current).length;
   layerSelect.dataset.layer = layer;
   liveLayerSelect.value = layer;
+  updateLayerVisibility();
   drawLiveSelection();
 }
 
 function layerBox(layer) {
   return { ...selectedDraft.defaults.layout[layer], ...selectedDraft.settings.layout[layer] };
 }
+
+function updateLayerVisibility() {
+  const hidden = selectedDraft.settings.layout[layerSelect.value]?.hidden === true;
+  toggleLayerVisibility.hidden = !selectedDraft.isCanva;
+  toggleLayerVisibility.disabled = playingMotion;
+  toggleLayerVisibility.textContent = hidden ? "Restaurar elemento" : "Excluir elemento";
+  for (const select of [layerSelect, liveLayerSelect]) {
+    for (const option of select.options) {
+      option.textContent = option.dataset.label + (selectedDraft.settings.layout[option.value]?.hidden ? " (excluído)" : "");
+    }
+  }
+}
+
+toggleLayerVisibility.addEventListener("click", () => {
+  if (!activeLivePreview() || !selectedDraft.isCanva || playingMotion) return;
+  const layer = layerSelect.value;
+  const layout = selectedDraft.settings.layout;
+  const settings = { ...layout[layer] };
+  if (settings.hidden) delete settings.hidden;
+  else settings.hidden = true;
+  if (Object.keys(settings).length) layout[layer] = settings;
+  else delete layout[layer];
+  renderLayer();
+  updatePreviewState();
+});
 
 let selectionFrame = 0;
 function refreshLiveSelection() {
@@ -189,6 +220,10 @@ function selectedArtwork(layer) {
 function drawLiveSelection() {
   if (!activeLivePreview()) return;
   const layer = layerSelect.value;
+  if (selectedDraft.settings.layout[layer]?.hidden) {
+    liveSelection.hidden = true;
+    return;
+  }
   const area = liveSurface.getBoundingClientRect();
   const artwork = selectedArtwork(layer);
   const box = layerBox(layer);
@@ -284,6 +319,7 @@ function setMotionPlayback(playing) {
   playingMotion = playing;
   liveSurface.classList.toggle("is-playing", playing);
   playThemeMotion.setAttribute("aria-pressed", String(playing));
+  toggleLayerVisibility.disabled = playing;
   playThemeMotion.textContent = playing ? "Voltar à edição" : "Ver animação e transição";
 }
 
@@ -413,10 +449,16 @@ window.addEventListener("blur", stopGesture);
 
 liveSurface.addEventListener("keydown", (event) => {
   if (!activeLivePreview() || playingMotion || event.altKey || event.ctrlKey || event.metaKey) return;
+  const layer = layerSelect.value;
+  if (event.key === "Delete" && selectedDraft.isCanva && !selectedDraft.settings.layout[layer]?.hidden) {
+    event.preventDefault();
+    toggleLayerVisibility.click();
+    return;
+  }
+  if (selectedDraft.settings.layout[layer]?.hidden) return;
   const offset = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
   if (!offset) return;
   event.preventDefault();
-  const layer = layerSelect.value;
   const start = layerBox(layer);
   const step = event.shiftKey ? 10 : 1;
   const changes = event.target.dataset.gesture === "resize"
