@@ -7,6 +7,9 @@ import time
 
 import credits
 
+# Reserved account ID for gifts issued independently of customer accounts.
+GIFT_ACCOUNT = 0
+
 ASSET = re.compile(
     r"/(?:theme-live\.js|api/themes/(?:preview-product|[a-f0-9]{32}/(?:preview|assets/[\w-]+))"
     r"|api/soundtracks/[a-f0-9]{32}/audio|spots/voices/[a-f0-9]{32}/preview)"
@@ -52,6 +55,15 @@ def find(token):
 
 def claim(digest, account):
     job = secrets.token_hex(16)
+    if account == GIFT_ACCOUNT:
+        made = credits.rows("""INSERT INTO generation_credits
+            (request_id,account_id,kind,amount,state,job_id,created_at)
+            SELECT digest,account_id,'video',0,'reserved',?,? FROM video_invites
+            WHERE digest=? AND account_id=?
+            ON CONFLICT(request_id) DO UPDATE SET state='reserved',job_id=excluded.job_id,
+                created_at=excluded.created_at WHERE generation_credits.state='released'
+            RETURNING job_id""", [job, int(time.time()), digest, GIFT_ACCOUNT])
+        return job if made else None
     credits.expire(account)
     made = credits.rows("""INSERT INTO generation_credits
         (request_id,account_id,kind,amount,state,job_id,created_at)

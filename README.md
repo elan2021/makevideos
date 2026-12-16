@@ -53,9 +53,7 @@ Referências: [Configuração de projetos Vercel](https://vercel.com/docs/projec
 
 ## Convites de vídeo com entrega por WhatsApp
 
-Em `/admin/creditos`, consulte um WhatsApp cadastrado com saldo e escolha **Criar link de uso único**. Compartilhe o endereço completo, incluindo o trecho após `#`. Quem tiver o endereço poderá criar o vídeo sem entrar na conta e consultar o resultado. O destinatário é o WhatsApp consultado. A conta precisa ter saldo no momento da geração.
-
-A geração reserva um crédito. O serviço de mídia confirma a cobrança ao concluir o MP4, mesmo se a aba for fechada. Erro de renderização libera a reserva. Falha de envio mantém o download no mesmo link e não libera uma segunda geração. Confira o estado do WhatsApp antes de distribuir os links.
+Em `/admin/creditos`, digite o WhatsApp com DDD e escolha **Criar convite de brinde**. Copie o endereço completo para o destinatário. Cada link permite gerar um vídeo gratuito, mesmo sem conta. O MP4 é enviado ao WhatsApp informado. Se o render falhar, o convite permite tentar novamente. Após o sucesso, o mesmo link permite acompanhar e baixar o vídeo.
 
 ### Publicação
 

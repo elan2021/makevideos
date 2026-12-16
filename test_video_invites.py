@@ -92,6 +92,16 @@ class Invites(unittest.TestCase):
         self.assertIn(1, credits.invite_administrators())
         self.assertFalse(credits.enabled())
 
+    def test_gift_without_registration_or_balance(self):
+        token = invites.issue(invites.GIFT_ACCOUNT, "5511988887777").split("#")[1]
+        self.assertEqual(self.request("GET", "/api/credits", token)[1]["balance"], 1)
+        job = invites.claim(invites.key(token), invites.GIFT_ACCOUNT)
+        self.assertTrue(job)
+        invites.finish(job, True)
+        self.assertIsNone(invites.claim(invites.key(token), invites.GIFT_ACCOUNT))
+        self.assertEqual(credits.balance(1), 2)
+        self.assertEqual(credits.balance(invites.GIFT_ACCOUNT), 0)
+
     def test_scope(self):
         self.assertEqual(self.request("GET", "/api/credits", "a"*64)[0], 403)
         self.assertEqual(self.request("GET", "/api/credits")[1]["balance"], 1)

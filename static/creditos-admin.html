@@ -25,23 +25,23 @@
       </div>
     </header>
     <section class="editor-section" aria-labelledby="creditsHeading">
-      <h2 id="creditsHeading">Saldo por estabelecimento</h2>
+      <h2 id="creditsHeading">Brindes e créditos</h2>
       <form id="creditAdminForm">
         <div class="field-group">
-          <label for="creditPhone">WhatsApp cadastrado</label>
+          <label for="creditPhone">WhatsApp do destinatário</label>
           <input id="creditPhone" type="tel" autocomplete="off" required maxlength="24" />
         </div>
-        <button class="inline-btn" type="submit">Consultar saldo</button>
-        <div id="creditGrantPanel" hidden>
-          <p id="creditAccount" role="status"></p>
-          <h3>Vídeo por convite</h3>
-          <p>O link permite criar um vídeo sem login. O MP4 será enviado ao WhatsApp consultado e usará 1 crédito desta conta.</p>
-          <button class="inline-btn" type="submit" value="invite" formnovalidate>Criar link de uso único</button>
+          <h3>Vídeo de brinde</h3>
+          <p>Cada link dá direito a um vídeo gratuito. O destinatário abre o Studio sem cadastro e recebe o MP4 neste WhatsApp.</p>
+          <button class="inline-btn" type="submit" value="invite" formnovalidate>Criar convite de brinde</button>
           <div id="inviteBox" class="field-group" hidden>
             <label for="inviteUrl">Link privado do Studio</label>
             <input id="inviteUrl" readonly />
             <button class="inline-btn" type="button" id="copyInvite">Copiar link</button>
           </div>
+        <button class="inline-btn" type="submit">Consultar saldo</button>
+        <div id="creditGrantPanel" hidden>
+          <p id="creditAccount" role="status"></p>
           <div class="field-group">
             <label for="creditQuantity">Quantidade de créditos</label>
             <input id="creditQuantity" type="number" min="1" max="10000" step="1" inputmode="numeric" />
@@ -53,6 +53,6 @@
     </section>
   </main>
   <script src="/credits.js"></script>
-  <script src="/creditos-admin.js?v=invite1"></script>
+  <script src="/creditos-admin.js?v=gift1"></script>
 </body>
 </html>

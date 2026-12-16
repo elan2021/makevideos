@@ -147,7 +147,7 @@ class handler(AppHandler):
         read = self.command in ("GET", "HEAD")
         if read and route == "/api/credits":
             self.invite_cookie = ("mv-assets", token)
-            self._send_json(200, {"enabled": True, "balance": int(not used and credits.balance(account) > 0),
+            self._send_json(200, {"enabled": True, "balance": int(not used and (account == invites.GIFT_ACCOUNT or credits.balance(account) > 0)),
                                   "phoneEnd": phone[-4:], "jobId": job if used else None})
             return False
         if read and used and route == f"/api/video/status/{job}":
@@ -261,17 +261,14 @@ class handler(AppHandler):
             return
         phone = login_otp.normalize_phone(data.get("whatsapp"))
         if not phone:
-            self._send_json(400, {"error": "Informe o WhatsApp cadastrado com DDD."})
+            self._send_json(400, {"error": "Informe um WhatsApp válido com DDD."})
+            return
+        if data.get("invite") is True:
+            self._send_json(201, {"path": invites.issue(invites.GIFT_ACCOUNT, phone)})
             return
         account = login_otp.account_for_phone(phone)
         if account is None:
             self._send_json(404, {"error": "Nenhuma conta cadastrada com esse número."})
-            return
-        if data.get("invite") is True:
-            if credits.balance(account) < 1:
-                self._send_json(402, {"error": "Adicione um crédito antes de criar o convite."})
-                return
-            self._send_json(201, {"path": invites.issue(account, phone)})
             return
         if "amount" in data:
             amount, key = data["amount"], data.get("requestId")
@@ -441,7 +438,7 @@ class handler(AppHandler):
             if self.headers.get(name):
                 headers[name] = self.headers[name]
         body = self.rfile.read(length) if length else None
-        if getattr(self, "invite_account", None):
+        if getattr(self, "invite_account", None) is not None:
             self.invite_job = invites.claim(identity, self.invite_account)
             if not self.invite_job:
                 self._send_json(409, {"error": "Convite já utilizado ou sem saldo disponível."})
