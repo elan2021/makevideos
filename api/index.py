@@ -62,6 +62,9 @@ class handler(AppHandler):
         self.credit_status = self.credit_reservation = None
         self.invite_voice = self.invite_job = self.invite_cookie = None
         self.invite_account = self.invite_status_job = None
+        if route == "/api/integrations/video-gifts":
+            self.integration_gift()
+            return False
         if self.command == "GET" and route in ("/convite", "/convite/"):
             self.path = "/video-por-voz.html"
             return True
@@ -136,6 +139,33 @@ class handler(AppHandler):
             self.proxy_worker(identity)
             return False
         return True
+
+    def integration_gift(self):
+        if self.command != "POST":
+            self._send_json(405, {"error": "Use POST."})
+            return
+        secret = os.environ.get("MAKEVIDEOS_GIFT_API_KEY", "").strip()
+        header = self.headers.get("Authorization", "")
+        if not secret or not hmac.compare_digest(header.encode(), ("Bearer " + secret).encode()):
+            self._send_json(401, {"error": "Credencial inválida."})
+            return
+        data = self._read_json_body(max_bytes=2048)
+        if data is None:
+            return
+        phone = login_otp.normalize_phone(data.get("whatsapp")) if isinstance(data, dict) else None
+        reference = data.get("reference") if isinstance(data, dict) else None
+        if not phone or not isinstance(reference, str) or not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,160}", reference):
+            self._send_json(400, {"error": "Informe o WhatsApp com DDD e a referência da fila."})
+            return
+        try:
+            token = hmac.digest(os.environ["MASTERAUDIO_PREVIEW_PASSWORD"].encode(),
+                                f"video-gift-v1:{phone}:{reference}".encode(), "sha256").hex()
+            invites.ensure()
+            credits.rows("INSERT INTO video_invites(digest,account_id,phone,created_at) VALUES(?,?,?,?) "
+                         "ON CONFLICT(digest) DO NOTHING", [invites.key(token), invites.GIFT_ACCOUNT, phone, int(time.time())])
+            self._send_json(200, {"url": "https://makevideos.shop/convite#" + token})
+        except (KeyError, OSError, RuntimeError):
+            self._send_json(503, {"error": "Brinde indisponível. Tente novamente."})
 
     def invite_access(self, route, token):
         entry = invites.find(token)
