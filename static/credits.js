@@ -1,10 +1,23 @@
+const invitedStudio = location.pathname.replace(/\/$/, "") === "/convite";
+const inviteToken = invitedStudio ? location.hash.slice(1) : "";
+
+function studioFetch(path, options = {}) {
+  const url = new URL(path, location.href);
+  if (!invitedStudio || url.origin !== location.origin || !/^\/(api|spots)\//.test(url.pathname)) {
+    return fetch(path, options);
+  }
+  const headers = new Headers(options.headers);
+  headers.set("X-Video-Invite", /^[a-f0-9]{64}$/.test(inviteToken) ? inviteToken : "invalid");
+  return fetch(path, {...options, headers});
+}
+
 const generationCredits = {
   requestId() {
     return crypto.randomUUID().replaceAll("-", "");
   },
 
   async refresh() {
-    const response = await fetch("/api/credits", { cache: "no-store" });
+    const response = await studioFetch("/api/credits", { cache: "no-store" });
     if (!response.ok) throw new Error("Não foi possível consultar seus créditos.");
     const data = await response.json();
     for (const output of document.querySelectorAll("[data-credit-balance]")) {
@@ -27,4 +40,4 @@ const generationCredits = {
     void this.refresh().catch(() => {});
   },
 };
-generationCredits.update();
+if (!invitedStudio) generationCredits.update();

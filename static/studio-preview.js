@@ -215,7 +215,7 @@ function createStudioPreview({ host, still, placeholder, toggle, onStateChange }
 }
 
 async function themeRequestJson(url, signal) {
-  const response = await fetch(url, { signal, cache: "no-store" });
+  const response = await (window.studioFetch || fetch)(url, { signal, cache: "no-store" });
   if (!response.ok) throw new Error("O tema não está disponível.");
   return response.json();
 }

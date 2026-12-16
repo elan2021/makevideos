@@ -17,6 +17,13 @@ def administrators():
     }
 
 
+def invite_administrators():
+    return {
+        int(value.strip()) for value in os.environ.get("MASTERAUDIO_INVITE_ADMIN_IDS", "").split(",")
+        if value.strip().isascii() and value.strip().isdigit()
+    }
+
+
 def enabled():
     return bool(administrators())
 
@@ -43,7 +50,7 @@ def rows(sql, params):
 
 def expire(account):
     rows("""UPDATE generation_credits SET state = 'released'
-            WHERE account_id = ? AND state = 'reserved' AND created_at <= ?""",
+            WHERE account_id = ? AND state = 'reserved' AND request_id NOT LIKE 'invite:%' AND created_at <= ?""",
          [account, int(time.time()) - RESERVATION_SECONDS])
 
 

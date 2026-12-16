@@ -19,6 +19,7 @@ if ROOT not in sys.path:
 from server import AppHandler
 import credits
 import login_otp
+import video_invites as invites
 from preview_delivery import signed_preview_path
 
 
@@ -33,7 +34,7 @@ LOGIN_ASSETS = {"/styles.css", "/make-videos-logo.png", "/login-hosted.js"}
 PUBLIC_VOICE_PAGE = {
     "/video-por-voz", "/video-por-voz/", "/video-por-voz.html",
     "/video-por-voz.css", "/video-por-voz-bg.png", "/video-por-voz.js",
-    "/studio-layout-editor.js", "/studio-preview.js", "/credits.js",
+    "/artwork-bounds.js", "/studio-layout-editor.js", "/studio-preview.js", "/credits.js",
     "/spot-audio.js", "/product-list.js", "/video-upload.js",
 }
 HOSTED_USER = {"ownerName": "Make Videos", "establishmentName": "Make Videos"}
@@ -58,6 +59,30 @@ class handler(AppHandler):
             return False
         self.restore_routed_path()
         route = urlsplit(self.path).path
+        self.credit_status = self.credit_reservation = None
+        self.invite_voice = self.invite_job = self.invite_cookie = None
+        self.invite_account = self.invite_status_job = None
+        if self.command == "GET" and route in ("/convite", "/convite/"):
+            self.path = "/video-por-voz.html"
+            return True
+        token = self.headers.get("X-Video-Invite")
+        download = re.fullmatch(r"/api/video/download/[a-f0-9]{32}", route)
+        asset = invites.ASSET.fullmatch(route) and not self.session_identity(
+            os.environ.get("MASTERAUDIO_PREVIEW_PASSWORD", ""))
+        if token is None and self.command in {"GET", "HEAD"} and (download or asset):
+            try:
+                name = "mv-" + route.split("/")[-1] if route.startswith("/api/video/") else "mv-assets"
+                cookie = SimpleCookie(self.headers.get("Cookie", "")).get(name)
+                if cookie:
+                    token = cookie.value
+            except CookieError:
+                pass
+        if token is not None:
+            try:
+                return self.invite_access(route, token)
+            except (OSError, RuntimeError, ValueError):
+                self._send_json(503, {"error": "Não foi possível consultar o convite. Tente novamente."})
+                return False
         password = os.environ.get("MASTERAUDIO_PREVIEW_PASSWORD", "")
         otp_config = login_otp.delivery_config()
         if self.command in {"GET", "HEAD"} and route in (LOGIN_ASSETS | PUBLIC_VOICE_PAGE):
@@ -112,12 +137,50 @@ class handler(AppHandler):
             return False
         return True
 
+    def invite_access(self, route, token):
+        entry = invites.find(token)
+        if not entry:
+            self._send_json(403, {"error": "Convite inválido."})
+            return False
+        digest, account, phone, state, job = entry
+        used = state in ("reserved", "charged")
+        read = self.command in ("GET", "HEAD")
+        if read and route == "/api/credits":
+            self.invite_cookie = ("mv-assets", token)
+            self._send_json(200, {"enabled": True, "balance": int(not used and credits.balance(account) > 0),
+                                  "phoneEnd": phone[-4:], "jobId": job if used else None})
+            return False
+        if read and used and route == f"/api/video/status/{job}":
+            self.invite_cookie = ("mv-" + job, token)
+            if state == "reserved":
+                self.invite_status_job = job
+        elif read and state == "charged" and route == f"/api/video/download/{job}":
+            pass
+        elif used:
+            self._send_json(409, {"error": "Este convite já foi utilizado. Reabra o link para acompanhar o vídeo."})
+            return False
+        elif read and invites.can_read(digest, route):
+            if invites.VOICE.fullmatch(route):
+                self.invite_voice = digest
+        elif self.command == "POST" and invites.WRITE.fullmatch(route):
+            if route == "/spots/voice":
+                self.invite_voice = digest
+            elif route == "/api/video/generate":
+                self.invite_account = account
+        else:
+            self._send_json(403, {"error": "Ação indisponível neste convite."})
+            return False
+        if WORKER_ROUTES.fullmatch(route):
+            self.proxy_worker(digest)
+            return False
+        return True
+
     def handle_credits(self, route, identity):
         self.credit_reservation = None
         self.credit_status = None
         active = credits.enabled()
         account = int(identity) if identity.isdecimal() else None
-        admin = account in credits.administrators()
+        admin = account in (credits.administrators() | credits.invite_administrators())
         try:
             if route == "/api/credits" and self.command == "GET":
                 self._send_json(200, {"enabled": active, "balance": credits.balance(account) if active and account else 0,
@@ -204,6 +267,12 @@ class handler(AppHandler):
         if account is None:
             self._send_json(404, {"error": "Nenhuma conta cadastrada com esse número."})
             return
+        if data.get("invite") is True:
+            if credits.balance(account) < 1:
+                self._send_json(402, {"error": "Adicione um crédito antes de criar o convite."})
+                return
+            self._send_json(201, {"path": invites.issue(account, phone)})
+            return
         if "amount" in data:
             amount, key = data["amount"], data.get("requestId")
             if type(amount) is not int or not 1 <= amount <= 10000 or not isinstance(key, str) or not REQUEST_ID.fullmatch(key):
@@ -239,6 +308,8 @@ class handler(AppHandler):
 
     def _send_json(self, status, payload):
         try:
+            if getattr(self, "invite_voice", None) and status == 200:
+                invites.remember_voice(self.invite_voice, payload)
             self.apply_credit_result(status, payload if isinstance(payload, dict) else {})
         except (OSError, RuntimeError, ValueError):
             status, payload = 503, {"error": "Não foi possível registrar a geração. Tente novamente."}
@@ -332,6 +403,9 @@ class handler(AppHandler):
             self.path = path + ("?" + remaining if remaining else "")
 
     def end_headers(self):
+        if getattr(self, "invite_cookie", None):
+            name, value = self.invite_cookie
+            self.send_header("Set-Cookie", f"{name}={value}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800")
         self.send_header("Cache-Control", "private, no-store")
         super().end_headers()
 
@@ -366,8 +440,15 @@ class handler(AppHandler):
         for name in ("Content-Type", "Range", "If-None-Match", "If-Modified-Since"):
             if self.headers.get(name):
                 headers[name] = self.headers[name]
+        body = self.rfile.read(length) if length else None
+        if getattr(self, "invite_account", None):
+            self.invite_job = invites.claim(identity, self.invite_account)
+            if not self.invite_job:
+                self._send_json(409, {"error": "Convite já utilizado ou sem saldo disponível."})
+                return
+            headers["X-Invite-Job"] = self.invite_job
         request = urllib.request.Request(
-            url + self.path, data=self.rfile.read(length) if length else None, headers=headers, method=self.command,
+            url + self.path, data=body, headers=headers, method=self.command,
         )
         try:
             try:
@@ -379,6 +460,14 @@ class handler(AppHandler):
                 if len(body) > MAX_PROXY_BODY:
                     self._send_json(HTTPStatus.BAD_GATEWAY, {"error": "O serviço de mídia precisa fornecer um link direto para este arquivo."})
                     return
+                if self.invite_job and (400 <= response.code < 500 or response.headers.get("X-Invite-Rejected") == "1"):
+                    invites.finish(self.invite_job, False)
+                if self.invite_status_job and response.code == 404:
+                    invites.release_missing(self.invite_status_job)
+                if self.invite_status_job and response.code == 200:
+                    status = json.loads(body).get("status")
+                    if status in ("done", "error"):
+                        invites.finish(self.invite_status_job, status == "done")
                 if self.credit_reservation or self.credit_status:
                     try:
                         result = json.loads(body) if body else {}

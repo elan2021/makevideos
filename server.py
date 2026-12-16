@@ -1443,7 +1443,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Não foi possível preparar a trilha sonora."})
                 return
 
-        job_id = uuid.uuid4().hex
+        job_id = getattr(self, "invited_job", None) or uuid.uuid4().hex
         self._update_video_job(job_id, status="queued", message="Vídeo na fila do ReelForge.")
         try:
             self._launch_video_job(job_id, spec, template, video_format)
@@ -1536,6 +1536,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                 return
             result = {"ok": True, "jobId": job_id, "status": job["status"], "message": job.get("message", "")}
             if job["status"] == "done":
+                if job.get("delivery"):
+                    result["delivery"] = job["delivery"]
                 result["downloadUrl"] = f"/api/video/download/{job_id}"
                 result["syncMode"] = job.get("syncMode")
         self._send_json(HTTPStatus.OK, result)

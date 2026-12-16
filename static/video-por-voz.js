@@ -1128,7 +1128,7 @@ makeSpot.addEventListener("click", () => audioTask(async () => {
 }));
 
 async function waitForVideo(statusUrl) {
-  const deadline = Date.now() + 30 * 60 * 1000;
+  const deadline = Date.now() + (invitedStudio ? 48 : 30) * 60 * 1000;
   while (Date.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 1500));
     const job = await readVideoJson(statusUrl, {cache: "no-store"},
@@ -1137,7 +1137,22 @@ async function waitForVideo(statusUrl) {
       videoSubmission = videoJob = undefined;
       throw new Error(job.message || "Não foi possível renderizar.");
     }
-    if (job.status === "done" && job.downloadUrl) return job.downloadUrl;
+    if (job.status === "done" && job.downloadUrl) {
+      if (invitedStudio && job.delivery === "pending") {
+        if (result.hidden) {
+          document.querySelector("#video").src = document.querySelector("#download").href = job.downloadUrl;
+          result.hidden = false;
+        }
+        statusLine.textContent = "Vídeo pronto. Enviando pelo WhatsApp…";
+        continue;
+      }
+      if (invitedStudio) {
+        statusLine.textContent = job.delivery === "sent"
+          ? "Vídeo enviado pelo WhatsApp. Seu convite foi utilizado."
+          : "Não foi possível confirmar o envio pelo WhatsApp. Baixe o vídeo aqui. Seu convite foi utilizado.";
+      }
+      return job.downloadUrl;
+    }
     statusLine.textContent = job.message || "Renderizando o vídeo…";
   }
   throw new Error("A renderização excedeu o tempo de espera.");
@@ -1188,6 +1203,10 @@ generate.addEventListener("click", async () => {
     result.hidden = false;
     videoJob = videoSubmission = undefined;
     generate.textContent = "Gerar MP4";
+    if (invitedStudio) {
+      finishInvitation();
+      return;
+    }
     statusLine.textContent = "";
     message("Seu vídeo está pronto. Você pode assistir ou baixar o MP4.");
   } catch (error) {
@@ -1212,4 +1231,36 @@ if (spotOnly) {
   edit.textContent = "Editar anúncio";
   spotDownload.textContent = "Baixar spot WAV";
 }
-message(spotOnly ? "Qual é o nome do negócio?" : "Qual é o nome da sua loja?");
+function finishInvitation() {
+  products.hidden = review.hidden = answer.hidden = true;
+  chat.replaceChildren();
+  message("Seu vídeo está pronto. Você pode assistir ou baixar o MP4.");
+  result.scrollIntoView({block: "nearest"});
+}
+
+async function openInvitation() {
+  document.querySelector(".studio-sibling").hidden = true;
+  answer.hidden = true;
+  statusLine.textContent = "Verificando convite…";
+  try {
+    const data = await readJson("/api/credits", {cache: "no-store"});
+    if (data.jobId) {
+      statusLine.textContent = "Acompanhando seu vídeo…";
+      const url = await waitForVideo("/api/video/status/" + data.jobId);
+      document.querySelector("#video").src = document.querySelector("#download").href = url;
+      result.hidden = false;
+      finishInvitation();
+      return;
+    }
+    if (!data.balance) throw new Error("Este convite está sem saldo. Fale com quem enviou o link.");
+    statusLine.textContent = "";
+    answer.hidden = false;
+    message("Você pode gerar 1 vídeo. Vamos enviar o MP4 ao WhatsApp com final " + data.phoneEnd + ".");
+    message("Qual é o nome da sua loja?");
+  } catch (error) {
+    statusLine.textContent = error.message;
+  }
+}
+
+if (invitedStudio) void openInvitation();
+else message(spotOnly ? "Qual é o nome do negócio?" : "Qual é o nome da sua loja?");

@@ -4,9 +4,21 @@ const creditQuantity = document.getElementById("creditQuantity");
 const creditPanel = document.getElementById("creditGrantPanel");
 const creditAccount = document.getElementById("creditAccount");
 const creditFeedback = document.getElementById("creditFeedback");
+const inviteBox = document.querySelector("#inviteBox");
+const inviteUrl = document.querySelector("#inviteUrl");
+const copyInvite = document.querySelector("#copyInvite");
+copyInvite.addEventListener("click", async () => {
+  inviteUrl.select();
+  try {
+    await navigator.clipboard.writeText(inviteUrl.value);
+    copyInvite.textContent = "Link copiado";
+  } catch {
+    copyInvite.textContent = "Copie o link selecionado";
+  }
+});
 let pendingGrant = null;
 
-creditPhone.addEventListener("input", () => { creditPanel.hidden = true; });
+creditPhone.addEventListener("input", () => { inviteBox.hidden = creditPanel.hidden = true; inviteUrl.value = ""; });
 creditForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const grant = event.submitter?.value === "grant";
@@ -15,6 +27,7 @@ creditForm.addEventListener("submit", async (event) => {
     return;
   }
   const payload = { whatsapp: creditPhone.value.trim() };
+  if (event.submitter?.value === "invite") payload.invite = true;
   if (grant) {
     payload.amount = creditQuantity.valueAsNumber;
     const signature = JSON.stringify(payload);
@@ -33,6 +46,12 @@ creditForm.addEventListener("submit", async (event) => {
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Não foi possível atualizar os créditos.");
+    if (payload.invite) {
+      inviteUrl.value = new URL(data.path, location.origin).href;
+      inviteBox.hidden = false;
+      copyInvite.textContent = "Copiar link";
+      return;
+    }
     creditAccount.textContent = `${data.establishment} · Saldo de ${data.balance} ${data.balance === 1 ? "crédito" : "créditos"}`;
     creditPanel.hidden = false;
     if (grant) {

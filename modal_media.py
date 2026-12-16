@@ -21,6 +21,7 @@ media = modal.Volume.from_name("makevideos-media", create_if_missing=True)
 videos = modal.Volume.from_name("makevideos-videos", create_if_missing=True)
 jobs = modal.Dict.from_name("makevideos-video-jobs", create_if_missing=True)
 credentials = modal.Secret.from_name("makevideos-media")
+invite_credentials = modal.Secret.from_name("makevideos-invites")
 
 app = modal.App("makevideos-media")
 image = (
@@ -61,7 +62,7 @@ image = (
                     "/opt/reelforge/examples/example-retail/acougue/carne-bovina.png")
     .add_local_file(REELFORGE / "scripts/voice.py", "/opt/reelforge/scripts/voice.py")
     .add_local_file(REELFORGE / "scripts/qwen_voice.py", "/opt/reelforge/scripts/qwen_voice.py")
-    .add_local_python_source("server", "theme_packages", "l1_layers", "theme_palette", "theme_preview",
+    .add_local_python_source("server", "video_delivery", "credits", "video_invites", "login_otp", "theme_packages", "l1_layers", "theme_palette", "theme_preview",
                              "flyer_packages", "soundtracks", "product_cutout", "product_image_search", "preview_delivery")
 )
 
@@ -71,14 +72,26 @@ ALLOWED_ROUTES = re.compile(
 
 
 @app.function(image=image, volumes={VIDEO_ROOT: videos}, cpu=4, memory=8192, timeout=2400)
-def render_video(job_id, spec, template, video_format):
+def render_video(job_id, spec, template, video_format, invited=False):
     import server
 
     server.VIDEO_JOBS = jobs
     server.AppHandler._run_reelforge_job(job_id, spec, template, video_format, videos.commit)
+    if invited:
+        try:
+            deliver_video.remote(job_id)
+        except Exception:
+            server.AppHandler._update_video_job(job_id, delivery="failed")
 
 
-@app.function(image=image, volumes={MEDIA_ROOT: media, VIDEO_ROOT: videos}, secrets=[credentials],
+@app.function(image=image, volumes={VIDEO_ROOT: videos}, secrets=[invite_credentials], timeout=360)
+def deliver_video(job_id):
+    import video_delivery
+    videos.reload()
+    video_delivery.deliver(job_id, jobs)
+
+
+@app.function(image=image, volumes={MEDIA_ROOT: media, VIDEO_ROOT: videos}, secrets=[credentials, invite_credentials],
               cpu=4, memory=4096, max_containers=1)
 @modal.web_server(8000, startup_timeout=60)
 def media_api():
@@ -121,6 +134,19 @@ def media_api():
             if not hmac.compare_digest(header.encode(), f"Bearer {secret}".encode()):
                 self._send_json(401, {"error": "Acesso ao serviço de mídia negado."})
                 return False
+            self.invited_job = None
+            if path == "/api/video/generate" and self.headers.get("X-Invite-Job"):
+                import login_otp
+                import credits
+                job = self.headers["X-Invite-Job"]
+                if not login_otp.delivery_config() or not all(os.getenv(k) for k in ("TURSO_AUTH_TOKEN", "TURSO_DATABASE_URL")):
+                    self._send_json(422, {"error": "Configure o envio pelo WhatsApp no serviço de mídia."})
+                    return False
+                record = credits.lookup("video", job)
+                if not record or not record[1].startswith("invite:") or record[2] != "reserved":
+                    self._send_json(409, {"error": "Reserva inválida."})
+                    return False
+                self.invited_job = job
             if path == "/health" and self.command == "GET":
                 self._send_json(200, {"ok": True})
                 return False
@@ -130,7 +156,13 @@ def media_api():
             return True
 
         def _launch_video_job(self, job_id, spec, template, video_format):
-            render_video.spawn(job_id, spec, template, video_format)
+            if self.invited_job:
+                self._update_video_job(job_id, delivery="pending")
+            try:
+                render_video.spawn(job_id, spec, template, video_format, bool(self.invited_job))
+            except Exception:
+                self.invite_rejected = bool(self.invited_job)
+                raise
 
         def do_GET(self):
             if match := re.fullmatch(r"/api/video/download/([a-f0-9]{32})", urlsplit(self.path).path):
@@ -147,6 +179,8 @@ def media_api():
             super().do_GET()
 
         def end_headers(self):
+            if getattr(self, "invite_rejected", False):
+                self.send_header("X-Invite-Rejected", "1")
             if getattr(self, "_serving_preview", False):
                 self.send_header("Access-Control-Allow-Origin", "*")
                 self.send_header("Referrer-Policy", "no-referrer")

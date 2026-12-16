@@ -50,3 +50,17 @@ O app `makevideos-media` hospeda o catálogo em CPU e enfileira a renderização
 Cada serviço oferece `GET /health` com token Bearer. Use `GET /api/themes` e `GET /api/voices` para conferir os catálogos após a importação. O download dos MP4s usa um link assinado de 15 minutos emitido pelo serviço de mídia. O limite de 4,5 MB da Vercel ainda se aplica aos uploads feitos pelo Studio.
 
 Referências: [Configuração de projetos Vercel](https://vercel.com/docs/project-configuration) · [Variáveis de ambiente](https://vercel.com/docs/environment-variables) · [Uploads grandes](https://vercel.com/docs/errors/function_payload_too_large) · [Autenticação do Modal](https://modal.com/docs/guide/webhook-proxy-auth)
+
+## Convites de vídeo com entrega por WhatsApp
+
+Em `/admin/creditos`, consulte um WhatsApp cadastrado com saldo e escolha **Criar link de uso único**. Compartilhe o endereço completo, incluindo o trecho após `#`. Quem tiver o endereço poderá criar o vídeo sem entrar na conta e consultar o resultado. O destinatário é o WhatsApp consultado. A conta precisa ter saldo no momento da geração.
+
+A geração reserva um crédito. O serviço de mídia confirma a cobrança ao concluir o MP4, mesmo se a aba for fechada. Erro de renderização libera a reserva. Falha de envio mantém o download no mesmo link e não libera uma segunda geração. Confira o estado do WhatsApp antes de distribuir os links.
+
+### Publicação
+
+1. Atualize o serviço Go no Railway com `video.go` e o Dockerfile atualizado. A rota `POST /v1/video/send` usa a autenticação do Make Videos e aceita MP4 de até 64 MiB.
+2. No Modal, crie o segredo `makevideos-invites` com `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `MASTERAUDIO_OTP_URL` e `MASTERAUDIO_OTP_TOKEN` do mesmo ambiente da Vercel. Use a URL base HTTPS do serviço Go. Publique `modal_media.py` antes da interface.
+3. Publique a aplicação na Vercel com `MASTERAUDIO_INVITE_ADMIN_IDS` para gerenciar créditos e convites sem ativar cobrança no Studio comum. Quem já está em `MASTERAUDIO_CREDIT_ADMIN_IDS` também tem acesso. O próprio serviço cria as tabelas dos convites. A rota `/convite` é da versão hospedada, atendida por `api/index.py`.
+
+Os testes isolados usam `python -m unittest test_video_invites` e, no projeto Go, `go test ./...`. Nenhum desses testes envia mensagens reais.

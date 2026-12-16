@@ -34,6 +34,14 @@
         <button class="inline-btn" type="submit">Consultar saldo</button>
         <div id="creditGrantPanel" hidden>
           <p id="creditAccount" role="status"></p>
+          <h3>Vídeo por convite</h3>
+          <p>O link permite criar um vídeo sem login. O MP4 será enviado ao WhatsApp consultado e usará 1 crédito desta conta.</p>
+          <button class="inline-btn" type="submit" value="invite" formnovalidate>Criar link de uso único</button>
+          <div id="inviteBox" class="field-group" hidden>
+            <label for="inviteUrl">Link privado do Studio</label>
+            <input id="inviteUrl" readonly />
+            <button class="inline-btn" type="button" id="copyInvite">Copiar link</button>
+          </div>
           <div class="field-group">
             <label for="creditQuantity">Quantidade de créditos</label>
             <input id="creditQuantity" type="number" min="1" max="10000" step="1" inputmode="numeric" />
@@ -45,6 +53,6 @@
     </section>
   </main>
   <script src="/credits.js"></script>
-  <script src="/creditos-admin.js"></script>
+  <script src="/creditos-admin.js?v=invite1"></script>
 </body>
 </html>

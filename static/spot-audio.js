@@ -199,7 +199,7 @@ function renderMediaChoices(list, items, { selectedId, action, unavailable, sele
 
 async function decodeSelectedMusic(source) {
   if (source instanceof File) return decodeMusicFile(source);
-  const response = await fetch(source.audioUrl);
+  const response = await (window.studioFetch || fetch)(source.audioUrl);
   if (!response.ok) throw new Error("A trilha selecionada não está mais disponível.");
   return decodeMusicFile(new File([await response.blob()], source.name + ".mp3", { type: "audio/mpeg" }));
 }
@@ -222,7 +222,7 @@ async function decodeMusicFile(file) {
 /* ---------- Vozes + Qwen3 TTS local ---------- */
 
 async function readJson(url, options) {
-  const response = await fetch(url, options);
+  const response = await (window.studioFetch || fetch)(url, options);
   if (response.ok) return response.json();
   const data = await response.json().catch(() => null);
   const fallback = response.status === 413 ? "O envio excedeu o limite da nuvem."
@@ -250,7 +250,7 @@ async function waitForQwenJob(jobId, onStatus) {
       continue;
     }
     if (data.status === "done" && data.audio) {
-      const response = await fetch(data.audio);
+      const response = await (window.studioFetch || fetch)(data.audio);
       if (!response.ok) throw new Error("A locução foi concluída, mas o áudio não está disponível.");
       const arrayBuffer = await response.arrayBuffer();
       const buffer = await new OfflineAudioContext(2, 1, SAMPLE_RATE).decodeAudioData(arrayBuffer.slice(0));
@@ -291,7 +291,7 @@ async function generateVoiceWav(voiceId, text, onStatus, { spot = false, reuse =
   if (reuse && !spot && cachedNarration?.sig === sig) return cachedNarration;
 
   onStatus("Gerando locução no Qwen3 TTS local...");
-  const response = await fetch(spot ? "/spots/spot" : "/spots/voice", {
+  const response = await (window.studioFetch || fetch)(spot ? "/spots/spot" : "/spots/voice", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(spot && { "X-Generation-Id": generationCredits.requestId() }) },
     body: JSON.stringify({
