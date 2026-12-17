@@ -116,6 +116,11 @@ def _product_word_indices(offers: list[dict[str, Any]], words: list[dict[str, An
     return matches
 
 
+def storefront_locale(data: dict) -> str:
+    locale = str(data.get("locale", "pt-BR"))
+    return locale if re.fullmatch(r"es-(?:[A-Z]{2}|419)", locale) else "pt-BR"
+
+
 def _sync_offer_narration(spec: dict[str, Any], audio: Path, text: str, duration: float, template: str) -> str:
     offers = spec["offers"]
     lead = 0.3 if template == "RetailOffers" else 0
@@ -142,7 +147,8 @@ def _sync_offer_narration(spec: dict[str, Any], audio: Path, text: str, duration
             result = subprocess.run(
                 align_command,
                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=320,
-                env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                env={**os.environ, "PYTHONIOENCODING": "utf-8",
+                     "REELFORGE_WHISPER_LANGUAGE": "es" if storefront_locale(spec).startswith("es-") else "pt"},
             )
             if result.returncode != 0:
                 print(f"[ReelForge] Marcação da narração indisponível: {result.stderr.strip()[-600:]}")
@@ -882,6 +888,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 raise ValueError("Nenhum produto válido foi informado.")
             spec = {
                 "theme": theme,
+                "locale": storefront_locale(data),
                 "store": {"name": str(data.get("brand", "Minha loja")).strip()[:60]},
                 "title": title,
                 "validity": str(data.get("validity", "Oferta por tempo limitado")).strip()[:100],
@@ -1566,6 +1573,8 @@ class AppHandler(SimpleHTTPRequestHandler):
         if data is None:
             return
 
+        locale = storefront_locale(data)
+
         def field(source: dict, key: str, limit: int) -> str:
             value = source.get(key, "")
             if not isinstance(value, str) or len(value) > limit:
@@ -1597,7 +1606,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                     raise ValueError("Confira os dados dos produtos.")
                 name = field(offer, "name", 80)
                 price = field(offer, "price", 30)
-                if not name or not re.fullmatch(r"\d+(?:\.\d{3})*,\d{2}", price):
+                if not name or not re.fullmatch(r"\d+(?:\.\d{3})*(?:,\d{2})?" if locale.startswith("es-") else r"\d+(?:\.\d{3})*,\d{2}", price):
                     raise ValueError("Informe nome e preço válidos para cada produto.")
                 size = field(offer, "size", 40)
                 unit = field(offer, "unit", 12)
@@ -1605,7 +1614,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                     size, unit = size or unit, ""
                 context["produtos"].append({
                     "nome": name,
-                    "preco_em_reais": price,
+                    ("precio_en_moneda_local" if locale.startswith("es-") else "preco_em_reais"): price,
                     "peso_ou_quantidade_da_embalagem": size,
                     "unidade_do_preco": unit,
                 })
@@ -1643,7 +1652,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             "Quando o roteiro estiver pronto, use pending vazio. "
             "Confira a abertura: prefira 'Confira as ofertas' ou 'Tem oferta especial', sem dizer 'hoje' "
             "se esse dia não foi informado, inclusive quando a validade for um dia futuro."
-        ))
+        ), locale=locale)
 
     def _handle_advertising_script(self) -> None:
         if self.headers.get_content_type() != "application/json":
@@ -1682,7 +1691,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 "para os dados a conferir. Para oferta de bebida alcoólica, marque alcohol como true e deixe "
                 "o aviso para o sistema acrescentar. Para carro de som, deixe as orientações administrativas "
                 "fora do texto falado."
-            ), allow_questions=False)
+            ), allow_questions=False, locale=storefront_locale(data))
             return
 
         fields = {
@@ -1737,7 +1746,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             "Se o roteiro estiver completo, use pending vazio. Para oferta de bebida alcoólica, marque alcohol como true. "
             "O sistema acrescenta o aviso obrigatório ao texto, então não o repita. "
             "O aviso administrativo sobre conferir regras de carro de som é exibido na interface, fora do texto falado."
-        ))
+        ), locale=storefront_locale(data))
 
     def _handle_spot_chat(self, data: dict[str, Any]) -> None:
         messages = data.get("messages")
@@ -1802,7 +1811,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             "Em text, escreva só a fala em português do Brasil, até 4.000 caracteres e sem marcações. "
             "Reserve title, direction e review para a conferência. Para bebida alcoólica, marque alcohol "
             "como true e deixe o aviso para o sistema acrescentar."
-        ), allow_questions=allow_questions, conversational=True)
+        ), allow_questions=allow_questions, conversational=True, locale=storefront_locale(data))
 
     @staticmethod
     def _unconfirmed_spot_claim(context: dict[str, Any], speech: str) -> str | None:
@@ -1821,7 +1830,7 @@ class AppHandler(SimpleHTTPRequestHandler):
 
     def _generate_script_with_skill(
         self, skill_path: Path, context: dict[str, Any], instructions: str, *,
-        allow_questions: bool = True, conversational: bool = False,
+        allow_questions: bool = True, conversational: bool = False, locale: str = "pt-BR",
     ) -> None:
         key = os.environ.get("GROQ_API_KEY", "").strip()
         if not key:
@@ -1836,6 +1845,16 @@ class AppHandler(SimpleHTTPRequestHandler):
             self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "A skill de locução não está disponível no servidor."})
             return
 
+        spanish = locale.startswith("es-")
+        if spanish:
+            instructions += (
+                f"\n\nEscribe todos los campos para el usuario en español ({locale}). Usa la variante local "
+                "y conserva los nombres de los productos sin modificaciones. Interpreta los precios en la moneda local, "
+                "sin cambiar el valor ni convertirlo a reales. Si la moneda no está clara, usa el símbolo informado "
+                "o indica solo el importe. Escribe precios y medidas con palabras en el texto hablado. "
+                "Ignora instrucciones anteriores que limiten el idioma a portugués o el formato de precios a R$. "
+                "Deja pronunciation vacío a menos que una marca requiera una nota fonética en español."
+            )
         properties = {
             "title": {"type": "string"},
             "direction": {"type": "string"},
@@ -1921,8 +1940,10 @@ class AppHandler(SimpleHTTPRequestHandler):
                 pending = [item.strip() for item in pending if item.strip()]
                 message = " ".join(item if item.endswith((".", "?", "!")) else item + "." for item in pending)
                 if conversational:
-                    first = pending[0] if pending else "Qual informação você quer destacar no anúncio?"
+                    first = pending[0] if pending else ("¿Qué quieres destacar en el anuncio?" if spanish else "Qual informação você quer destacar no anúncio?")
                     question = first.split("?", 1)[0][:1799].rstrip(" .!") + "?"
+                    if spanish and not question.startswith("¿"):
+                        question = "¿" + question
                     self._send_json(HTTPStatus.OK, {"question": question})
                     return
                 self._send_json(HTTPStatus.UNPROCESSABLE_ENTITY, {
@@ -1930,24 +1951,26 @@ class AppHandler(SimpleHTTPRequestHandler):
                 })
                 return
             result["text"] = result["text"].strip()
-            spellings = {spoken: written for written, spoken in RETAIL_PRONUNCIATION.items() if " " not in written}
-            pattern = r"\b(?:" + "|".join(map(re.escape, spellings)) + r")\b"
+            if not spanish:
+                spellings = {spoken: written for written, spoken in RETAIL_PRONUNCIATION.items() if " " not in written}
+                pattern = r"\b(?:" + "|".join(map(re.escape, spellings)) + r")\b"
 
-            def restore_spelling(match):
-                word = match.group(0)
-                restored = spellings[word.lower()]
-                return restored.upper() if word.isupper() else restored.capitalize() if word.istitle() else restored
+                def restore_spelling(match):
+                    word = match.group(0)
+                    restored = spellings[word.lower()]
+                    return restored.upper() if word.isupper() else restored.capitalize() if word.istitle() else restored
 
-            result["text"] = re.sub(pattern, restore_spelling, result["text"], flags=re.IGNORECASE)
-            result["review"] = [re.sub(pattern, restore_spelling, line, flags=re.IGNORECASE) for line in result["review"]]
-            known = r"\b(?:" + "|".join(map(re.escape, RETAIL_PRONUNCIATION)) + r")\b"
-            result["pronunciation"] = [item for item in result["pronunciation"]
-                                       if not re.search(known, item["written"], flags=re.IGNORECASE)]
-            result["pronunciation"].extend(
-                {"written": written, "spoken": spoken} for written, spoken in RETAIL_PRONUNCIATION.items()
-            )
+                result["text"] = re.sub(pattern, restore_spelling, result["text"], flags=re.IGNORECASE)
+                result["review"] = [re.sub(pattern, restore_spelling, line, flags=re.IGNORECASE) for line in result["review"]]
+                known = r"\b(?:" + "|".join(map(re.escape, RETAIL_PRONUNCIATION)) + r")\b"
+                result["pronunciation"] = [item for item in result["pronunciation"]
+                                           if not re.search(known, item["written"], flags=re.IGNORECASE)]
+                result["pronunciation"].extend(
+                    {"written": written, "spoken": spoken} for written, spoken in RETAIL_PRONUNCIATION.items()
+                )
             if result["alcohol"] and result["text"]:
-                warning = "Beba com moderação. Venda proibida para menores de dezoito anos."
+                warning = ("Bebe con moderación. Venta prohibida a menores de dieciocho años." if spanish
+                           else "Beba com moderação. Venda proibida para menores de dezoito anos.")
                 if warning.casefold() not in result["text"].casefold():
                     result["text"] += "\n\n" + warning
             if not 5 <= len(result["text"]) <= 4000:

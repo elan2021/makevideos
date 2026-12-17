@@ -25,6 +25,8 @@ def normalize_phone(value):
     if not isinstance(value, str) or not re.fullmatch(r"[0-9+(). -]{10,24}", value.strip()):
         return None
     number = re.sub(r"\D", "", value)
+    if value.strip().startswith("+"):
+        return number if re.fullmatch(r"[1-9][0-9]{7,14}", number) else None
     if len(number) in (10, 11):
         number = "55" + number
     return number if re.fullmatch(r"55[1-9][0-9]{9,10}", number) else None
@@ -33,7 +35,7 @@ def normalize_phone(value):
 def account_for_phone(phone):
     rows = execute_turso(
         "SELECT id FROM cadastros WHERE whatsapp IN (?, ?) ORDER BY id DESC LIMIT 1",
-        [phone, phone[2:]],
+        [phone, phone[2:] if phone.startswith("55") else phone],
     ).get("rows", [])
     return int(rows[0][0]["value"]) if rows else None
 

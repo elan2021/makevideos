@@ -1,8 +1,5 @@
-const appLocale = "pt-BR";
-const isChile = false;
 const spotOnly = location.pathname.replace(/\/$/, "") === "/spot-por-voz";
 document.documentElement.dataset.studioMode = spotOnly ? "spot" : "video";
-const t = message => message;
 
 const chat = document.querySelector("#chat");
 const answer = document.querySelector("#answer");
@@ -13,7 +10,7 @@ const script = document.querySelector("#script");
 const regenerateScript = document.querySelector("#regenerate-script");
 const scriptStatus = document.querySelector("#script-status");
 const scriptPrice = new Intl.NumberFormat("pt-BR", {
-  useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2,
+  useGrouping: false, minimumFractionDigits: isChile ? 0 : 2, maximumFractionDigits: isChile ? 0 : 2,
 });
 let scriptRequest;
 let scriptPronunciations = [];
@@ -48,8 +45,8 @@ let spotMp3Url;
 const generate = document.querySelector("#generate");
 const edit = document.querySelector("#edit");
 const result = document.querySelector("#result");
-const currency = new Intl.NumberFormat("pt-BR", {style: "currency", currency: "BRL"});
-const offerQuestion = "Quais são as ofertas? Você pode dizer várias de uma vez. Por exemplo: “Arroz por R$ 24,90, 5 kg, e Feijão por R$ 8,99, 1 kg”.";
+const currency = new Intl.NumberFormat(appLocale, {style: "currency", currency: appCurrency, currencyDisplay:"narrowSymbol"});
+const offerQuestion = isSpanish ? "¿Cuáles son las ofertas? Escribe un producto por línea, por ejemplo Arroz | 1990 | 5 kg." : "Quais são as ofertas? Você pode dizer várias de uma vez. Por exemplo: “Arroz por R$ 24,90, 5 kg, e Feijão por R$ 8,99, 1 kg”.";
 let spoken = false;
 let shop = "";
 let spotBrief = "";
@@ -103,11 +100,11 @@ function say(text) {
   if (!spoken) return;
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "pt-BR";
+  utterance.lang = appLocale;
   window.speechSynthesis.speak(utterance);
 }
 
-const messageClock = new Intl.DateTimeFormat("pt-BR", {
+const messageClock = new Intl.DateTimeFormat(appLocale, {
   hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
 
@@ -121,14 +118,14 @@ function message(text, reply = false) {
   const row = document.createElement("p");
   const body = document.createElement("span");
   body.className = "message-text";
-  body.textContent = text;
+  body.textContent = reply ? text : t(text);
   const stamp = document.createElement("time");
   setMessageTime(stamp);
   row.append(body, stamp);
   if (reply) row.className = "reply";
   chat.append(row);
   row.scrollIntoView({block: "nearest"});
-  if (!reply) say(text);
+  if (!reply) say(body.textContent);
 }
 
 function audioTime(seconds) {
@@ -239,6 +236,7 @@ function showError(error) {
 }
 
 function parseOffer(line) {
+  if (isSpanish) return parseProductLine(line.replace(/\s+por\s+(?=\d)/i," $ "));
   const normalized = line
     .replace(/(?:R\$\s*)?\b(\d+)\s+rea(?:l|is)(?:\s+e\s+(\d{1,2})(?:\s+centavos)?)?/i,
       (_, reais, cents) => "R$ " + reais + "," + (cents || "0").padStart(2, "0"))
@@ -252,6 +250,7 @@ function parseOffer(line) {
 function isReviewRequest(text) {
   const words = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
     .replace(/[^\p{L}\s]/gu, " ").replace(/\s+/g, " ").trim();
+  if (isSpanish && /^(?:revisar(?: ofertas)?|listo|terminar|finalizar|son todas|eso es todo|no hay mas(?: ofertas)?)$/.test(words)) return true;
   return /^(?:(?:ok|pronto|beleza) )?(?:(?:pode )?(?:revisar|finalizar|gerar)(?: (?:o video|as ofertas))?|(?:sao |e )?so (?:essas|esses|isso)(?: mesmo)?|(?:ja )?terminei|acabou|por hoje e so|nao (?:tenho|tem) mais(?: ofertas)?|pronto)$/.test(words);
 }
 
@@ -280,7 +279,7 @@ function splitOffers(text) {
 
 async function chooseMedia({title, path, current, select, allowNone = false}) {
   mediaTitle.textContent = title;
-  mediaStatus.textContent = "Carregando…";
+  mediaStatus.textContent = t("Carregando…");
   clearMediaChoices(mediaList);
   mediaDialog.showModal();
   try {
@@ -310,7 +309,7 @@ async function chooseMedia({title, path, current, select, allowNone = false}) {
 
 mediaDialog.addEventListener("close", () => clearMediaChoices(mediaList));
 voice.addEventListener("click", () => chooseMedia({
-  title: "Escolher locutor", path: "/spots/voices", current: selectedVoice,
+  title: t("Escolher locutor"), path: "/spots/voices", current: selectedVoice,
   select(item) {
     selectedVoice = item;
     voice.textContent = item.name + " · Trocar locutor";
@@ -318,7 +317,7 @@ voice.addEventListener("click", () => chooseMedia({
   },
 }));
 soundtrack.addEventListener("click", () => chooseMedia({
-  title: "Escolher trilha", path: "/api/soundtracks", current: selectedTrack, allowNone: true,
+  title: t("Escolher trilha"), path: "/api/soundtracks", current: selectedTrack, allowNone: true,
   select(item) {
     selectedTrack = item.id ? item : undefined;
     soundtrack.textContent = selectedTrack ? item.name + " · Trocar trilha" : "Escolher trilha";
@@ -354,6 +353,7 @@ function speechPrice(price) {
 }
 
 function spokenLine(text) {
+  if (isSpanish) return text;
   const units = {kg: ["quilo", "quilos"], g: ["grama", "gramas"], mg: ["miligrama", "miligramas"],
     l: ["litro", "litros"], ml: ["mililitro", "mililitros"], un: ["unidade", "unidades"], und: ["unidade", "unidades"]};
   return text.replace(/R\$\s*([\d.]+(?:,\d{1,2})?)/gi, (_, price) => speechPrice(parsePrice(price)))
@@ -371,8 +371,8 @@ function updatePreviewOffers() {
 function invalidatePreview() {
   previewAccepted = false;
   videoSubmission = videoJob = undefined;
-  generate.textContent = "Gerar MP4";
-  confirmPreview.textContent = "Confirmar prévia";
+  generate.textContent = t("Gerar MP4");
+  confirmPreview.textContent = t("Confirmar prévia");
   generate.disabled = true;
   result.hidden = true;
 }
@@ -390,7 +390,7 @@ function showThemePreview() {
 
 function selectTheme(item) {
   selectedTheme = item;
-  theme.textContent = "Trocar tema";
+  theme.textContent = t("Trocar tema");
   themeSelection.textContent = "Em uso: " + item.name;
   themeDialog.close();
   showThemePreview();
@@ -448,20 +448,20 @@ removeOfferBadge.addEventListener("click", () => {
 
 confirmPreview.addEventListener("click", () => {
   if (pendingPhotos || badgeRequest || videoBusy) {
-    statusLine.textContent = "Aguarde a preparação das imagens.";
+    statusLine.textContent = t("Aguarde a preparação das imagens.");
     return;
   }
   openEditorWhenReady = false;
   videoPreview.setEditing(false);
   previewAccepted = true;
-  confirmPreview.textContent = "Prévia confirmada";
+  confirmPreview.textContent = t("Prévia confirmada");
   generate.disabled = false;
   statusLine.textContent = "";
 });
 
 let stopThemeAnimations = () => {};
 const galleryThemeDetails = new Map();
-const galleryDemoOffer = {name: "Carne bovina", size: "Corte bovino", price: 29.90, unit: "kg"};
+const galleryDemoOffer = isSpanish ? {name:"Arroz",size:"1 kg",price:isChile ? 1990 : 29.90,unit:"kg"} : {name: "Carne bovina", size: "Corte bovino", price: 29.90, unit: "kg"};
 
 function animateVisibleThemeCards(cards) {
   if (!cards.length || !window.IntersectionObserver) return;
@@ -511,8 +511,8 @@ function animateVisibleThemeCards(cards) {
         art,
         offers: [galleryDemoOffer],
         photos: ["/api/themes/preview-product"],
-        brand: "Minha loja",
-        locale: appLocale,
+        brand: t("Minha loja"),
+        locale: appLocale, currency: currencySymbol,
         format: "9:16",
         playing: true,
       }, () => {
@@ -590,7 +590,9 @@ async function loadThemes() {
   themeStatus.textContent = "Carregando temas…";
   try {
     const catalog = await readJson("/api/themes");
-    themes = catalog.themes.filter(item => (item.locale || "pt-BR") === "pt-BR");
+    const available = catalog.themes || [];
+    const localized = isSpanish ? available.filter(item => String(item.locale || "").startsWith("es-")) : [];
+    themes = localized.length ? localized : available.filter(item => (item.locale || "pt-BR") === "pt-BR");
     themeStatus.textContent = themes.length ? "" : "Nenhum tema adicional disponível.";
     if (themeDialog.open) renderThemeChoices();
   } catch (error) {
@@ -655,7 +657,7 @@ function photoCard(offer, index) {
     markPhoto(source);
     pendingPhotos++;
     card.inert = true;
-    note.textContent = "Preparando a foto…";
+    note.textContent = t("Preparando a foto…");
     try {
       const imageData = image instanceof File ? await readDataUrl(image) : image;
       const processed = await readJson("/api/video/image", {
@@ -668,7 +670,7 @@ function photoCard(offer, index) {
       selectedSource = source;
       updatePhoto();
       if (offers.includes(offer)) { invalidatePreview(); updatePreviewOffers(); }
-      note.textContent = "Foto adicionada.";
+      note.textContent = t("Foto adicionada.");
     } catch (error) {
       note.textContent = error.message;
       if (error.status === 401) showError(error);
@@ -713,7 +715,7 @@ function photoCard(offer, index) {
     markPhoto(selectedSource);
     updatePhoto();
     if (offers.includes(offer)) { invalidatePreview(); updatePreviewOffers(); }
-    note.textContent = "Foto removida.";
+    note.textContent = t("Foto removida.");
   });
   const upload = document.createElement("input");
   upload.type = "file";
@@ -763,6 +765,7 @@ function scriptPayload(previous) {
   ].filter(Boolean).join("\n\n");
   return {
     brief,
+    locale: appLocale,
     kind: "auto",
     duration: Math.max(20, 10 + offers.length * 6),
     brand: shop.slice(0, 60),
@@ -786,10 +789,10 @@ async function generateAiScript(previous = "") {
   script.readOnly = true;
   regenerateScript.disabled = record.disabled = generate.disabled = true;
   scriptStatus.hidden = false;
-  scriptStatus.textContent = "Gerando roteiro com IA…";
+  scriptStatus.textContent = t("Gerando roteiro com IA…");
   try {
     const payload = spotOnly ? {
-      mode: "simple", advertiser: shop,
+      mode: "simple", advertiser: shop, locale: appLocale,
       brief: [
         spotBrief,
         "Use preços e medidas por extenso no texto falado.",
@@ -810,7 +813,7 @@ async function generateAiScript(previous = "") {
     resetSegments();
     script.value = text;
     scriptPronunciations = Array.isArray(result.pronunciation) ? result.pronunciation : [];
-    regenerateScript.textContent = "Gerar outra versão";
+    regenerateScript.textContent = t("Gerar outra versão");
     scriptStatus.hidden = true;
     message("O roteiro está pronto. Confira o texto e escolha o locutor para gravar os trechos.");
   } catch (error) {
@@ -834,7 +837,7 @@ function showReview() {
   review.hidden = false;
   script.value = "";
   scriptPronunciations = [];
-  regenerateScript.textContent = "Gerar roteiro com IA";
+  regenerateScript.textContent = t("Gerar roteiro com IA");
   void generateAiScript();
 }
 
@@ -875,7 +878,7 @@ answer.addEventListener("submit", (event) => {
   const items = lines.map(parseOffer);
   if (items.some(item => !item || item.price <= 0)) {
     input.value = text;
-    message("Preciso do nome e do preço de cada oferta. Se for digitar, use “Arroz | 24,90 | 5 kg”.");
+    message(isSpanish ? "Escribe el nombre y el precio de cada oferta. Ejemplo: Arroz | 1990 | 5 kg." : "Preciso do nome e do preço de cada oferta. Se for digitar, use “Arroz | 24,90 | 5 kg”.");
     return;
   }
   if (offers.length + items.length > 10) {
@@ -890,7 +893,9 @@ answer.addEventListener("submit", (event) => {
     showReview();
     return;
   }
-  message(offers.length === 10 ? "Dez ofertas registradas. Diga “revisar” para conferir."
+  message(isSpanish && offers.length < 10
+    ? offers.length + (offers.length === 1 ? " oferta registrada." : " ofertas registradas.") + " Agrega otra oferta o escribe «revisar»."
+    : offers.length === 10 ? "Dez ofertas registradas. Diga “revisar” para conferir."
     : offers.length + (offers.length === 1 ? " oferta registrada." : " ofertas registradas.") +
       " Envie outra oferta ou diga “são só essas” para revisar.");
 });
@@ -916,7 +921,7 @@ edit.addEventListener("click", () => {
 listen.disabled = !window.speechSynthesis;
 listen.addEventListener("click", () => {
   spoken = !spoken;
-  listen.textContent = spoken ? "Silenciar guia" : "Ativar guia falado";
+  listen.textContent = spoken ? t("Silenciar guia") : t("Ativar guia falado");
   listen.setAttribute("aria-pressed", String(spoken));
   const latest = [...chat.querySelectorAll("p:not(.reply) .message-text")].at(-1);
   if (spoken && latest) say(latest.textContent);
@@ -976,7 +981,7 @@ async function recordPart(part) {
   const spoken = applyAiPronunciation(spokenLine(part.text.trim()), scriptPronunciations);
   if (!spoken) throw new Error("Digite o texto do trecho antes de gravar.");
   const text = part.text;
-  part.note.textContent = "Gravando…";
+  part.note.textContent = t("Gravando…");
   try {
     const narration = await generateVoiceWav(selectedVoice.id, spoken, detail => {
       part.note.textContent = detail;
@@ -987,7 +992,7 @@ async function recordPart(part) {
     part.url = URL.createObjectURL(new Blob([narration.arrayBuffer], {type: "audio/wav"}));
     part.player.src = part.url;
     part.bubble.update(narration.buffer.getChannelData(0));
-    part.note.textContent = "Trecho gravado.";
+    part.note.textContent = t("Trecho gravado.");
   } catch (error) {
     part.note.textContent = error.message;
     if (error.status === 401) showError(error);
@@ -1031,7 +1036,7 @@ review.addEventListener("submit", event => {event.preventDefault(); record.click
 record.addEventListener("click", () => audioTask(async () => {
   if (!selectedVoice) throw new Error("Escolha um locutor para gravar os trechos.");
   const lines = script.value.trim().split(/\n+/).flatMap(line =>
-    [...new Intl.Segmenter("pt-BR", {granularity: "sentence"}).segment(line)]
+    [...new Intl.Segmenter(appLocale, {granularity: "sentence"}).segment(line)]
       .map(({segment}) => spokenLine(segment.trim())).filter(Boolean));
   if (!lines.length) throw new Error("Informe ao menos um trecho.");
   resetSegments();
@@ -1051,7 +1056,7 @@ async function prepareSpotMp3() {
   if (!spotOnly || !source || spotMp3Url) return;
   retrySpotMp3.hidden = true;
   spotExportStatus.hidden = false;
-  spotExportStatus.textContent = "Preparando MP3…";
+  spotExportStatus.textContent = t("Preparando MP3…");
   try {
     const context = new OfflineAudioContext(2, 1, SAMPLE_RATE);
     const buffer = await context.decodeAudioData(source.wav.slice(0));
@@ -1077,10 +1082,10 @@ newSpot.addEventListener("click", () => {
   shop = spotBrief = script.value = input.value = "";
   scriptPronunciations = [];
   scriptStatus.hidden = true;
-  regenerateScript.textContent = "Gerar roteiro com IA";
+  regenerateScript.textContent = t("Gerar roteiro com IA");
   selectedVoice = selectedTrack = undefined;
-  voice.textContent = "Escolher locutor";
-  soundtrack.textContent = "Escolher trilha";
+  voice.textContent = t("Escolher locutor");
+  soundtrack.textContent = t("Escolher trilha");
   review.hidden = true;
   answer.hidden = false;
   statusLine.textContent = "";
@@ -1094,7 +1099,7 @@ makeSpot.addEventListener("click", () => audioTask(async () => {
   if (!parts.length) throw new Error("Grave os trechos primeiro.");
   const narration = combineReviewedSpeech({parts});
   if (narration.buffer.duration > 180) throw new Error("Use uma locução de até três minutos.");
-  statusLine.textContent = "Montando o spot…";
+  statusLine.textContent = t("Montando o spot…");
   let wav = narration.arrayBuffer;
   if (selectedTrack) {
     const music = await decodeSelectedMusic(selectedTrack);
@@ -1102,7 +1107,7 @@ makeSpot.addEventListener("click", () => audioTask(async () => {
   }
   const audioBlob = new Blob([wav], {type: "audio/wav"});
   if (spotOnly) {
-    statusLine.textContent = "Finalizando o spot…";
+    statusLine.textContent = t("Finalizando o spot…");
     spotCreditRequest ??= generationCredits.requestId();
     await readJson("/spots/complete", {
       method: "POST",
@@ -1143,13 +1148,13 @@ async function waitForVideo(statusUrl) {
           document.querySelector("#video").src = document.querySelector("#download").href = job.downloadUrl;
           result.hidden = false;
         }
-        statusLine.textContent = "Vídeo pronto. Enviando pelo WhatsApp…";
+        statusLine.textContent = t("Vídeo pronto. Enviando pelo WhatsApp…");
         continue;
       }
       if (invitedStudio) {
         statusLine.textContent = job.delivery === "sent"
-          ? "Vídeo enviado pelo WhatsApp. Seu convite foi utilizado."
-          : "Não foi possível confirmar o envio pelo WhatsApp. Baixe o vídeo aqui. Seu convite foi utilizado.";
+          ? t("Vídeo enviado pelo WhatsApp. Seu convite foi utilizado.")
+          : t("Não foi possível confirmar o envio pelo WhatsApp. Baixe o vídeo aqui. Seu convite foi utilizado.");
       }
       return job.downloadUrl;
     }
@@ -1161,7 +1166,7 @@ async function waitForVideo(statusUrl) {
 generate.addEventListener("click", async () => {
   if (!mixedSpot || !previewAccepted || !selectedTheme || scriptRequest || audioBusy || videoBusy) return;
   if (pendingPhotos || badgeRequest) {
-    statusLine.textContent = "Aguarde a preparação das imagens.";
+    statusLine.textContent = t("Aguarde a preparação das imagens.");
     return;
   }
   videoBusy = true;
@@ -1183,8 +1188,8 @@ generate.addEventListener("click", async () => {
           return Object.keys(visualLayout).length ? {...offer, visualLayout} : offer;
         });
         videoSubmission = createVideoSubmission({
-          template: "RetailOffers", format: "9:16", locale: "pt-BR", themeId,
-          brand: shop, title: "Ofertas da semana", offers: videoOffers, badgeData, narrationData, narrationText: text,
+          template: "RetailOffers", format: "9:16", locale: appLocale, currency: currencySymbol, themeId,
+          brand: shop, title: t("Ofertas da semana"), validity:t("Oferta por tempo limitado"), badge:t("Oferta da semana"), offers: videoOffers, badgeData, narrationData, narrationText: text,
         });
       }
       try {
@@ -1196,13 +1201,13 @@ generate.addEventListener("click", async () => {
         throw error;
       }
     }
-    statusLine.textContent = "Acompanhando a renderização…";
+    statusLine.textContent = t("Acompanhando a renderização…");
     const url = await waitForVideo(videoJob);
     document.querySelector("#video").src = url;
     document.querySelector("#download").href = url;
     result.hidden = false;
     videoJob = videoSubmission = undefined;
-    generate.textContent = "Gerar MP4";
+    generate.textContent = t("Gerar MP4");
     if (invitedStudio) {
       finishInvitation();
       return;
@@ -1224,10 +1229,10 @@ generate.addEventListener("click", async () => {
 const spotBubble = createAudioBubble(spotAudio, "spot completo");
 if (spotOnly) {
   document.title = "Spot por voz";
-  document.querySelector("#studio-title").textContent = "Spot por voz";
+  document.querySelector("#studio-title").textContent = t("Spot por voz");
   const sibling = document.querySelector(".studio-sibling");
   sibling.href = "/studio";
-  sibling.textContent = "Criar vídeo";
+  sibling.textContent = t("Criar vídeo");
   edit.textContent = "Editar anúncio";
   spotDownload.textContent = "Baixar spot WAV";
 }
@@ -1241,11 +1246,11 @@ function finishInvitation() {
 async function openInvitation() {
   document.querySelector(".studio-sibling").hidden = true;
   answer.hidden = true;
-  statusLine.textContent = "Verificando convite…";
+  statusLine.textContent = t("Verificando convite…");
   try {
     const data = await readJson("/api/credits", {cache: "no-store"});
     if (data.jobId) {
-      statusLine.textContent = "Acompanhando seu vídeo…";
+      statusLine.textContent = t("Acompanhando seu vídeo…");
       const url = await waitForVideo("/api/video/status/" + data.jobId);
       document.querySelector("#video").src = document.querySelector("#download").href = url;
       result.hidden = false;
@@ -1255,10 +1260,10 @@ async function openInvitation() {
     if (!data.balance) throw new Error("Este convite está sem saldo. Fale com quem enviou o link.");
     statusLine.textContent = "";
     answer.hidden = false;
-    message("Você pode gerar 1 vídeo. Vamos enviar o MP4 ao WhatsApp com final " + data.phoneEnd + ".");
+    message((isSpanish ? "Puedes generar 1 video. Enviaremos el MP4 al WhatsApp que termina en " : "Você pode gerar 1 vídeo. Vamos enviar o MP4 ao WhatsApp com final ") + data.phoneEnd + ".");
     message("Qual é o nome da sua loja?");
   } catch (error) {
-    statusLine.textContent = error.message;
+    statusLine.textContent = t(error.message);
   }
 }
 

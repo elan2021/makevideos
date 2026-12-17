@@ -26,12 +26,27 @@ from preview_delivery import signed_preview_path
 WORKER_ROUTES = re.compile(
     r"/(?:theme-live\.js|api/(?:themes|theme-categories|flyer-themes|soundtracks|video|products|voices)(?:/.*)?)"
 )
+SPANISH_COUNTRIES = {
+    "AR": "ARS", "BO": "BOB", "CL": "CLP", "CO": "COP", "CR": "CRC", "CU": "CUP",
+    "DO": "DOP", "EC": "USD", "ES": "EUR", "GQ": "XAF", "GT": "GTQ", "HN": "HNL",
+    "MX": "MXN", "NI": "NIO", "PA": "USD", "PE": "PEN", "PR": "USD", "PY": "PYG",
+    "SV": "USD", "UY": "UYU", "VE": "VES",
+}
+
+
+def storefront_market(country):
+    currency = SPANISH_COUNTRIES.get(country)
+    return {"locale": "es-" + country, "currency": currency} if currency else {
+        "locale": "pt-BR", "currency": "BRL"}
+
+
 MAX_PROXY_BODY = 4_500_000
 ROUTE_PARAM = "__make_videos_path"
 SESSION_NAME = "__Host-makevideos-session"
 SESSION_LIFETIME = 8 * 60 * 60
 LOGIN_ASSETS = {"/styles.css", "/make-videos-logo.png", "/login-hosted.js"}
 PUBLIC_VOICE_PAGE = {
+    "/storefront-locale.js",
     "/video-por-voz", "/video-por-voz/", "/video-por-voz.html",
     "/video-por-voz.css", "/video-por-voz-bg.png", "/video-por-voz.js",
     "/artwork-bounds.js", "/studio-layout-editor.js", "/studio-preview.js", "/credits.js",
@@ -62,6 +77,16 @@ class handler(AppHandler):
         self.credit_status = self.credit_reservation = None
         self.invite_voice = self.invite_job = self.invite_cookie = None
         self.invite_account = self.invite_status_job = None
+        if self.command in ("GET", "HEAD") and route == "/storefront-geo.js":
+            market = storefront_market(self.headers.get("X-Vercel-IP-Country", "").upper())
+            body = ("window.makeVideosMarket = " + json.dumps(market) + ";").encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if self.command == "GET":
+                self.wfile.write(body)
+            return False
         if route == "/api/integrations/video-gifts":
             self.integration_gift()
             return False

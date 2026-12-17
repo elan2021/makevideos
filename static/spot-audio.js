@@ -297,7 +297,7 @@ async function generateVoiceWav(voiceId, text, onStatus, { spot = false, reuse =
     body: JSON.stringify({
       text,
       voice: voiceId,
-      locale: "pt-BR",
+      locale: typeof isSpanish !== "undefined" && isSpanish ? "es-UY" : "pt-BR",
       preset: "stable",
     }),
   });

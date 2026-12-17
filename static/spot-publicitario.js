@@ -119,7 +119,7 @@ async function sendSpotMessage({ finish = false } = {}) {
   const wasResponding = !finishSpotScript.hidden;
   const fields = [writeSpot, spotChatInput, spotTone, spotDuration, finishSpotScript, resetSpotChat];
   fields.forEach((field) => { field.disabled = true; });
-  writeSpot.textContent = "Preparando resposta…";
+  writeSpot.textContent = (typeof t === "function" ? t("Preparando resposta…") : "Preparando resposta…");
   briefFeedback.hidden = true;
   let complete = false;
 
@@ -128,7 +128,7 @@ async function sendSpotMessage({ finish = false } = {}) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        mode: "chat",
+        mode: "chat", locale: appLocale,
         messages: [...spotMessages, message],
         tone: spotTone.value,
         duration: spotDuration.value === "" ? null : spotDuration.valueAsNumber,
@@ -153,7 +153,7 @@ async function sendSpotMessage({ finish = false } = {}) {
     fields.forEach((field) => { field.disabled = false; });
     writeSpot.disabled = complete;
     spotChatInput.disabled = complete;
-    writeSpot.textContent = "Enviar mensagem";
+    writeSpot.textContent = (typeof t === "function" ? t("Enviar mensagem") : "Enviar mensagem");
     if (activeTab === spotTabs[1]) (complete ? resetSpotChat : spotChatInput).focus();
   }
 }
@@ -205,7 +205,7 @@ function renderSpotVoices() {
 spotOpenVoices.addEventListener("click", async () => {
   spotVoiceSearch.value = "";
   spotVoiceSearch.disabled = true;
-  spotVoiceStatus.textContent = "Carregando locutores…";
+  spotVoiceStatus.textContent = (typeof t === "function" ? t("Carregando locutores…") : "Carregando locutores…");
   spotVoiceStatus.hidden = false;
   clearMediaChoices(spotVoiceList);
   spotVoiceDialog.showModal();
@@ -215,7 +215,7 @@ spotOpenVoices.addEventListener("click", async () => {
     if (!spotVoiceDialog.open) return;
     if (spotVoice && !voiceChoices.some(({ id }) => id === spotVoice.id)) {
       spotVoice = undefined;
-      spotSelectedVoice.textContent = "Nenhuma voz selecionada";
+      spotSelectedVoice.textContent = (typeof t === "function" ? t("Nenhuma voz selecionada") : "Nenhuma voz selecionada");
       invalidateSpotAudio();
     }
     renderSpotVoices();
@@ -294,7 +294,7 @@ makeSpotAudio.addEventListener("click", async () => {
   const entry = Number(spotEntry.value);
   const duck = Number(spotDuck.value);
   makeSpotAudio.disabled = true;
-  makeSpotAudio.textContent = "Preparando áudio…";
+  makeSpotAudio.textContent = (typeof t === "function" ? t("Preparando áudio…") : "Preparando áudio…");
   spotAudioFeedback.hidden = true;
   try {
     await generationCredits.check();
@@ -304,7 +304,7 @@ makeSpotAudio.addEventListener("click", async () => {
       makeSpotAudio.textContent = message;
     }, { spot: true });
     if (revision !== audioRevision) return;
-    makeSpotAudio.textContent = "Preparando MP3…";
+    makeSpotAudio.textContent = (typeof t === "function" ? t("Preparando MP3…") : "Preparando MP3…");
     const buffer = background
       ? await new OfflineAudioContext(2, 1, SAMPLE_RATE).decodeAudioData(
         renderSpot(background, narration.buffer, entry, duck)
@@ -320,7 +320,7 @@ makeSpotAudio.addEventListener("click", async () => {
   } catch (error) {
     showSpotFeedback(spotAudioFeedback, "error", error.message || "Não foi possível gerar o áudio.");
   } finally {
-    makeSpotAudio.textContent = "Gerar narração";
+    makeSpotAudio.textContent = (typeof t === "function" ? t("Gerar narração") : "Gerar narração");
     makeSpotAudio.disabled = false;
     generationCredits.update();
   }

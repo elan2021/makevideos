@@ -2,7 +2,9 @@
 <html lang="pt-BR" class="video-studio-page">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="/storefront-geo.js"></script>
+<script src="/storefront-locale.js?v=1"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Encarte A4 | Make Videos</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -10,10 +12,10 @@
   <link rel="stylesheet" href="/styles.css?v=make-videos" />
   <link rel="stylesheet" href="/studio-workspace.css?v=3" />
   <link rel="stylesheet" href="/encarte.css" />
-  <script src="/product-list.js" defer></script>
+  <script src="/product-list.js?v=locale1" defer></script>
   <script src="/encarte-e2.js?v=2" defer></script>
   <script src="/encarte-modelo.js" defer></script>
-  <script src="/encarte.js?v=3" defer></script>
+  <script src="/encarte.js?v=locale1" defer></script>
 </head>
 <body class="studio-body video-studio flyer-body">
   <header class="workspace-top">
@@ -27,7 +29,8 @@
   </header>
   <main class="workspace flyer-workspace" id="flyerWorkspace" hidden>
     <header class="flyer-intro">
-      <div><h1>Encarte de ofertas</h1><p>Monte seu panfleto em A4. Edite as ofertas e confira a arte antes de imprimir.</p></div>
+      <div><h1>Encarte de ofertas</h1>
+          <select id="makevideos-language" aria-label="Idioma" style="font:inherit;font-size:.78rem;max-width:7rem"><option value="auto">Auto</option><option value="pt">Português</option><option value="es">Español</option></select><p>Monte seu panfleto em A4. Edite as ofertas e confira a arte antes de imprimir.</p></div>
       <a class="inline-btn flyer-jump" href="#flyer-preview">Ir para a prévia</a>
     </header>
     <div class="flyer-grid">

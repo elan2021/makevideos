@@ -2,17 +2,19 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<script src="/storefront-geo.js"></script>
+<script src="/storefront-locale.js?v=1"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vídeo por voz</title>
-<link rel="stylesheet" href="/video-por-voz.css?v=22">
+<link rel="stylesheet" href="/video-por-voz.css?v=locale1">
 <script defer src="/credits.js?v=invite1"></script>
-<script defer src="/spot-audio.js?v=spot-export-2"></script>
-<script defer src="/product-list.js"></script>
+<script defer src="/spot-audio.js?v=locale2"></script>
+<script defer src="/product-list.js?v=locale1"></script>
 <script defer src="/artwork-bounds.js?v=1"></script>
 <script defer src="/studio-layout-editor.js?v=visible-bounds-1"></script>
-<script defer src="/studio-preview.js?v=voice-editor-3"></script>
-<script defer src="/video-upload.js?v=2"></script>
-<script defer src="/video-por-voz.js?v=24"></script>
+<script defer src="/studio-preview.js?v=voice-locale-1"></script>
+<script defer src="/video-upload.js?v=locale1"></script>
+<script defer src="/video-por-voz.js?v=26"></script>
 </head>
 <body>
 <main class="conversation">
@@ -20,6 +22,7 @@
   <div class="conversation-avatar" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="conversation-title"><h1 id="studio-title">Vídeo por voz</h1><p>Assistente de criação</p></div>
   <a class="studio-sibling" href="/spot-por-voz">Criar spot</a>
+  <select id="makevideos-language" aria-label="Idioma" style="font:inherit;font-size:.78rem;max-width:7rem"><option value="auto">Auto</option><option value="pt">Português</option><option value="es">Español</option></select>
   <button id="listen" type="button" aria-pressed="false">Ativar guia falado</button>
 </header>
 <div class="conversation-body" id="conversation-body">

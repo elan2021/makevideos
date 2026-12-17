@@ -136,3 +136,5 @@ html:not([data-studio-mode="spot"]) [data-spot-only]{display:none!important}
 .spot-export-actions a{display:inline-block;padding:.45rem .65rem;border:1px solid var(--line);border-radius:.55rem;text-decoration:none}
 .spot-export-actions a:hover{border-color:var(--voice)}
 #spot-export-status{color:var(--muted);font-size:.85rem}
+
+@media(max-width:34rem){ .conversation-header:has(#makevideos-language){flex-wrap:wrap} #makevideos-language{min-width:0} }

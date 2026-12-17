@@ -88,7 +88,7 @@ const pageCount = () => Math.max(1, Math.ceil(state.products.length / model().pe
 
 function feedback(message, error = false) {
   const status = byId("flyerFeedback");
-  status.textContent = message;
+  status.textContent = t(message);
   status.dataset.error = String(error);
   status.hidden = !message;
 }
@@ -142,11 +142,11 @@ function productRow(product) {
   }
   const name = document.createElement("span");
   name.className = "flyer-row-name";
-  name.textContent = product.name || "Produto sem nome";
+  name.textContent = product.name || t("Produto sem nome");
   const price = document.createElement("span");
   price.className = "flyer-row-price";
   const amount = parsePrice(product.price);
-  price.textContent = Number.isFinite(amount) ? amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "";
+  price.textContent = Number.isFinite(amount) ? amount.toLocaleString(appLocale, { style: "currency", currency: appCurrency, currencyDisplay:"narrowSymbol" }) : "";
   button.append(thumb, name, price);
   row.append(button);
   return row;
@@ -309,15 +309,15 @@ function lines(ctx, label, width, size, maxLines = 2) {
 function drawPrice(ctx, product, col, y) {
   const amount = parsePrice(product.price);
   if (!Number.isFinite(amount)) return;
-  const [whole, cents] = amount.toFixed(2).split(".");
+  const [whole, cents] = (isChile ? amount.toFixed(0) : amount.toFixed(2)).split(".");
   const [left] = col.price;
   ctx.fillStyle = col.ink === "#fff" ? "#ba1708" : "#ffbe04";
   ctx.beginPath();
   ctx.roundRect(left, y, col.price[1] - left, 42, 11.5);
   ctx.fill();
-  text(ctx, "R$", left + 7, y + 24, 14, 9.5, 800, col.ink);
+  text(ctx, currencySymbol, left + 7, y + 24, 14, 9.5, 800, col.ink);
   text(ctx, whole, left + 51, y + 23, 31, 24, 900, col.ink, "right");
-  text(ctx, "," + cents, left + 54, y + 15, 19, 11, 900, col.ink);
+  if (!isChile) text(ctx, "," + cents, left + 54, y + 15, 19, 11, 900, col.ink);
   text(ctx, product.unit || "un.", left + 55, y + 27, 17, 9.5, 800, col.ink);
 }
 

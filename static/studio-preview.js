@@ -117,6 +117,8 @@ function createStudioPreview({ host, still, placeholder, toggle, onStateChange }
       player.draw({
         theme: { ...settings, themeId: id, l1Layers, transitionPalette }, art, offers: items, photos, format,
         brand: brand.trim() || "Minha loja", logo: media.logo, badge: media.badge,
+        locale: typeof appLocale === "undefined" ? "pt-BR" : appLocale,
+        currency: typeof currencySymbol === "undefined" ? undefined : currencySymbol,
         playing: playing && !editing && visible && !document.hidden,
       }, active.onReady, active.onError);
     });

@@ -31,7 +31,7 @@ async function bootHostedLogin() {
 }
 
 function showHostedError(error) {
-  hostedFeedback.textContent = error.message;
+  hostedFeedback.textContent = t(error.message);
   hostedFeedback.hidden = false;
 }
 
@@ -67,7 +67,7 @@ function showCodeStep(show) {
   document.getElementById("hostedPhoneField").hidden = show;
   document.getElementById("hostedCodeField").hidden = !show;
   otpBack.hidden = !show;
-  otpSubmit.textContent = show ? "Entrar" : "Enviar código";
+  otpSubmit.textContent = show ? t("Entrar") : t("Enviar código");
   hostedCode.value = "";
   (show ? hostedCode : hostedPhone).focus();
 }

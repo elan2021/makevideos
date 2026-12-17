@@ -2,10 +2,12 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="/storefront-geo.js"></script>
+<script src="/storefront-locale.js?v=1"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Entrar | Make Videos</title>
   <link rel="stylesheet" href="/styles.css?v=make-videos" />
-  <script src="/login-hosted.js?v=otp" defer></script>
+  <script src="/login-hosted.js?v=locale1" defer></script>
 </head>
 <body>
   <main class="split-layout">
@@ -18,6 +20,7 @@
       <div class="form-card">
         <header class="form-header">
           <h1 id="hostedLoginTitle">Entrar no Make Videos</h1>
+          <select id="makevideos-language" aria-label="Idioma" style="font:inherit;font-size:.78rem;max-width:7rem"><option value="auto">Auto</option><option value="pt">Português</option><option value="es">Español</option></select>
         </header>
         <p id="hostedFeedback" class="feedback error" role="status" hidden></p>
         <form id="hostedLogin" method="post" action="/api/auth/sign-in" hidden>

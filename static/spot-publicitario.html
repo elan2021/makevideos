@@ -2,7 +2,9 @@
 <html lang="pt-BR" class="video-studio-page">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="/storefront-geo.js"></script>
+<script src="/storefront-locale.js?v=1"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#171e29" />
   <title>Spot publicitário | Make Videos</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -30,6 +32,7 @@
     <header class="workspace-intro">
       <div>
         <h1>Spot publicitário</h1>
+          <select id="makevideos-language" aria-label="Idioma" style="font:inherit;font-size:.78rem;max-width:7rem"><option value="auto">Auto</option><option value="pt">Português</option><option value="es">Español</option></select>
         <p>Crie e grave anúncios para som de loja ou carro de som.</p>
       </div>
     </header>
@@ -156,7 +159,7 @@
     <ul id="spotVoiceList" class="media-picker-list" aria-label="Locutores disponíveis"></ul>
   </dialog>
   <script src="/credits.js"></script>
-  <script src="/spot-audio.js?v=spot-export-1"></script>
-  <script src="/spot-publicitario.js?v=spot-export-1"></script>
+  <script src="/spot-audio.js?v=locale1"></script>
+  <script src="/spot-publicitario.js?v=locale1"></script>
 </body>
 </html>
