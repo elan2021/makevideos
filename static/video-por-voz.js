@@ -1255,7 +1255,6 @@ async function openInvitation() {
     if (!data.balance) throw new Error("Este convite está sem saldo. Fale com quem enviou o link.");
     statusLine.textContent = "";
     answer.hidden = false;
-    document.querySelector("#show-gift-tour").hidden = false;
     message("Você pode gerar 1 vídeo. Vamos enviar o MP4 ao WhatsApp com final " + data.phoneEnd + ".");
     message("Qual é o nome da sua loja?");
   } catch (error) {

@@ -32,8 +32,6 @@ SESSION_NAME = "__Host-makevideos-session"
 SESSION_LIFETIME = 8 * 60 * 60
 LOGIN_ASSETS = {"/styles.css", "/make-videos-logo.png", "/login-hosted.js"}
 PUBLIC_VOICE_PAGE = {
-    "/convite-guia.js", "/convite-guia-1.mp3", "/convite-guia-2.mp3",
-    "/convite-guia-3.mp3", "/convite-guia-4.mp3",
     "/video-por-voz", "/video-por-voz/", "/video-por-voz.html",
     "/video-por-voz.css", "/video-por-voz-bg.png", "/video-por-voz.js",
     "/artwork-bounds.js", "/studio-layout-editor.js", "/studio-preview.js", "/credits.js",
