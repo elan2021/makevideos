@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vídeo por voz</title>
-<link rel="stylesheet" href="/video-por-voz.css?v=22">
+<link rel="stylesheet" href="/video-por-voz.css?v=23">
 <script defer src="/credits.js?v=invite1"></script>
 <script defer src="/spot-audio.js?v=spot-export-2"></script>
 <script defer src="/product-list.js"></script>
@@ -12,7 +12,8 @@
 <script defer src="/studio-layout-editor.js?v=visible-bounds-1"></script>
 <script defer src="/studio-preview.js?v=voice-editor-3"></script>
 <script defer src="/video-upload.js?v=2"></script>
-<script defer src="/video-por-voz.js?v=24"></script>
+<script defer src="/video-por-voz.js?v=25"></script>
+<script defer src="/convite-guia.js"></script>
 </head>
 <body>
 <main class="conversation">
@@ -20,6 +21,7 @@
   <div class="conversation-avatar" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="conversation-title"><h1 id="studio-title">Vídeo por voz</h1><p>Assistente de criação</p></div>
   <a class="studio-sibling" href="/spot-por-voz">Criar spot</a>
+  <button id="show-gift-tour" type="button" aria-haspopup="dialog" hidden>Como criar seu vídeo</button>
   <button id="listen" type="button" aria-pressed="false">Ativar guia falado</button>
 </header>
 <div class="conversation-body" id="conversation-body">
@@ -114,6 +116,22 @@
 <p id="theme-status" role="status"></p>
 <button type="button" id="reload-themes" hidden>Tentar carregar novamente</button>
 <div id="theme-list" aria-label="Temas disponíveis"></div>
+</dialog>
+<dialog id="gift-tour" aria-labelledby="gift-tour-title">
+  <header class="gift-tour-header">
+    <span id="gift-tour-count"></span>
+    <form method="dialog"><button type="submit">Fechar</button></form>
+  </header>
+  <h2 id="gift-tour-title" tabindex="-1"></h2>
+  <p id="gift-tour-detail"></p>
+  <div id="gift-tour-example"></div>
+  <label for="gift-tour-audio">Ouvir com Julia</label>
+  <audio id="gift-tour-audio" aria-label="Narração da etapa com Julia" controls preload="none"></audio>
+  <footer class="gift-tour-actions">
+    <button type="button" id="gift-tour-back">Voltar</button>
+    <button type="button" id="gift-tour-go" hidden>Ir para o campo</button>
+    <button type="button" id="gift-tour-next" class="primary">Próxima etapa</button>
+  </footer>
 </dialog>
 </main>
 </body>

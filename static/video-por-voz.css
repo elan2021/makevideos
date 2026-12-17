@@ -136,3 +136,16 @@ html:not([data-studio-mode="spot"]) [data-spot-only]{display:none!important}
 .spot-export-actions a{display:inline-block;padding:.45rem .65rem;border:1px solid var(--line);border-radius:.55rem;text-decoration:none}
 .spot-export-actions a:hover{border-color:var(--voice)}
 #spot-export-status{color:var(--muted);font-size:.85rem}
+#show-gift-tour{background:#e3efe6;color:#154634;border-color:#bfd4c7;padding:.38rem .65rem;font-size:.81rem}
+#gift-tour{max-width:33rem;padding:clamp(1rem,4vw,1.65rem)}
+.gift-tour-header,.gift-tour-actions{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.gift-tour-header{justify-content:space-between;color:#344b42;font-size:.875rem;margin-bottom:1rem}
+#gift-tour-title{font-size:1.55rem;line-height:1.2}
+#gift-tour-detail{line-height:1.55;margin:.75rem 0}
+#gift-tour-example{border-left:3px solid #36735b;background:#eef5ef;color:#184632;padding:.7rem .9rem;margin-bottom:1rem;white-space:pre-line;line-height:1.45}
+#gift-tour label{display:block;font-weight:650;margin-bottom:.25rem}
+#gift-tour audio{width:100%;display:block}
+.gift-tour-actions{justify-content:flex-end;margin-top:1rem}
+@media(max-width:34rem){
+  .conversation-header:has(#show-gift-tour:not([hidden])){flex-wrap:wrap}
+}
