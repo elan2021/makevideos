@@ -106,6 +106,7 @@ function fillLayers(draft) {
     select.replaceChildren(...groups.map(([label, items]) => {
       const group = document.createElement("optgroup");
       group.label = label;
+      group.hidden = canva && label === "Elementos da arte";
       group.append(...Object.entries(items).map(([id, name]) => {
         const option = new Option(name, id);
         option.dataset.label = name;
