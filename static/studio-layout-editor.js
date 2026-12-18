@@ -245,8 +245,12 @@ function createStudioLayoutEditor(host, { onToggle, onChange }) {
     bind(details) {
       theme = details;
       if (!theme) return;
-      layers.replaceChildren(...Object.keys(theme.defaults.layout)
-        .map(key => new Option(labels[key] || theme.l1Layers?.[key]?.name || key, key)));
+      const canva = Object.keys(theme.l1Layers || {}).some(key => key.startsWith("pdf-"));
+      layers.replaceChildren(...Object.keys(theme.defaults.layout).map(key => {
+        const option = new Option(labels[key] || theme.l1Layers?.[key]?.name || key, key);
+        option.hidden = canva && Boolean(theme.l1Layers?.[key]) && !(key in labels);
+        return option;
+      }));
       layers.value = "product";
       offers.value = "0";
       drawFields();
