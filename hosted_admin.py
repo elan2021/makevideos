@@ -7,6 +7,7 @@ from urllib.parse import unquote, urlsplit
 
 import admin_access
 import credits
+from public_copy import voice_name
 import login_otp
 from server import ensure_schema, execute_turso
 
@@ -168,7 +169,7 @@ def send_voices(h, *, admin=False):
                 continue
             prefix = "/api/admin/vozes" if admin else "/spots/voices"
             preview = f"{prefix}/{voice}/preview" if item.get("reference") == f"/media/{voice}/reference.wav" else None
-            voices.append(dict(id=voice, name=name or item.get("name") or voice, audioUrl=preview,
+            voices.append(dict(id=voice, name=voice_name(name or item.get("name") or voice), audioUrl=preview,
                                tag=tag, enabled=enabled))
         h._send_json(200, voices)
     except (OSError, RuntimeError, ValueError):

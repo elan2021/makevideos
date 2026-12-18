@@ -245,7 +245,7 @@ async function waitForQwenJob(jobId, onStatus) {
     } catch (error) {
       const recoverable = [502, 503, 504].includes(error.status) || error instanceof TypeError;
       if (!recoverable || ++consecutiveFailures > 4) throw error;
-      onStatus("Aguardando a resposta do Qwen3 TTS…");
+      onStatus("Preparando a locução…");
       await new Promise((resolve) => setTimeout(resolve, consecutiveFailures * 2000));
       continue;
     }
@@ -257,14 +257,14 @@ async function waitForQwenJob(jobId, onStatus) {
       return { buffer, arrayBuffer };
     }
     if (data.status === "error") {
-      throw new Error(data.message || "O Qwen3 TTS não conseguiu gerar a locução.");
+      throw new Error(data.message || "Não foi possível gerar a locução.");
     }
 
-    onStatus(data.message || "Gerando locução no Qwen3 TTS local...");
+    onStatus(data.message || "Gerando locução…");
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
 
-  throw new Error("O Qwen3 TTS demorou mais que o esperado para gerar a locução.");
+  throw new Error("A geração da locução demorou mais que o esperado.");
 }
 
 function applyAiPronunciation(text, pronunciations) {
@@ -290,7 +290,7 @@ async function generateVoiceWav(voiceId, text, onStatus, { spot = false, reuse =
   const sig = JSON.stringify([voiceId, text]);
   if (reuse && !spot && cachedNarration?.sig === sig) return cachedNarration;
 
-  onStatus("Gerando locução no Qwen3 TTS local...");
+  onStatus("Gerando locução…");
   const response = await (window.studioFetch || fetch)(spot ? "/spots/spot" : "/spots/voice", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(spot && { "X-Generation-Id": generationCredits.requestId() }) },
@@ -303,7 +303,7 @@ async function generateVoiceWav(voiceId, text, onStatus, { spot = false, reuse =
   });
 
   if (!response.ok) {
-    let errMsg = "Falha ao gerar áudio no Qwen3 TTS local.";
+    let errMsg = "Não foi possível gerar o áudio.";
     try {
       const errData = await response.json();
       if (errData.error) errMsg = errData.error;
@@ -314,7 +314,7 @@ async function generateVoiceWav(voiceId, text, onStatus, { spot = false, reuse =
   }
 
   const data = await response.json();
-  if (!data.job) throw new Error("O Qwen3 TTS não retornou uma tarefa válida.");
+  if (!data.job) throw new Error("Não foi possível iniciar a geração do áudio.");
   const narration = await waitForQwenJob(data.job, onStatus);
   cachedNarration = { sig, ...narration };
   return cachedNarration;

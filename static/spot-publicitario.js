@@ -188,7 +188,7 @@ function renderSpotVoices() {
   const query = normalize(spotVoiceSearch.value);
   const matches = voiceChoices.filter(({ name, id }) => normalize(name || id).includes(query));
   spotVoiceStatus.hidden = matches.length > 0;
-  spotVoiceStatus.textContent = voiceChoices.length ? "Nenhum locutor encontrado." : "Nenhuma voz cadastrada no Voz Studio.";
+  spotVoiceStatus.textContent = voiceChoices.length ? "Nenhum locutor encontrado." : "Nenhuma voz cadastrada.";
   renderMediaChoices(spotVoiceList, matches, {
     selectedId: spotVoice?.id,
     action: "Usar voz",
@@ -221,7 +221,7 @@ spotOpenVoices.addEventListener("click", async () => {
     renderSpotVoices();
     spotVoiceSearch.disabled = !voiceChoices.length;
   } catch {
-    spotVoiceStatus.textContent = "Não foi possível carregar as vozes. Confira se o Voz Studio está aberto.";
+    spotVoiceStatus.textContent = "Não foi possível carregar as vozes. Tente novamente.";
   }
 });
 spotVoiceSearch.addEventListener("input", renderSpotVoices);

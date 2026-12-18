@@ -644,7 +644,7 @@ async function renderPreview() {
   rendering = true;
   feedback.hidden = true;
   updateButtons();
-  previewState.textContent = "Preparando a prévia no ReelForge…";
+  previewState.textContent = "Preparando a prévia…";
   previewState.hidden = false;
   try {
     const response = await fetch(`/api/themes/${draft.id}/render-preview`, {

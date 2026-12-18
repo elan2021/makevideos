@@ -10,6 +10,13 @@ const currencySymbol = isSpanish && appLocale === "es-419" ? "$" : new Intl.Numb
   .formatToParts(1).find(part => part.type === "currency")?.value || "$";
 document.documentElement.lang = appLocale;
 const translations = new Map(Object.entries({
+  "Gerando locução…": "Generando locución…",
+  "Vídeo na fila.": "Video en cola.",
+  "Preparando a locução…": "Preparando la locución…",
+  "Não foi possível gerar a locução. Tente novamente.": "No se pudo generar la locución. Inténtalo de nuevo.",
+  "Não foi possível gerar o vídeo. Tente novamente.": "No se pudo generar el video. Inténtalo de nuevo.",
+  "Não foi possível buscar as imagens. Tente novamente.": "No se pudieron buscar las imágenes. Inténtalo de nuevo.",
+  "Vozes disponíveis": "Voces disponibles",
   "Estúdio de vídeo": "Estudio de video",
   "Spot publicitário": "Spot publicitario",
   "Ir para o formulário": "Ir al formulario",
@@ -150,7 +157,7 @@ const translations = new Map(Object.entries({
   "Trocar foto": "Cambiar foto",
   "Enviar foto": "Subir foto",
   "Remover": "Quitar",
-  "Buscar no Bing Imagens": "Buscar en Bing Imágenes",
+  "Buscar fotos": "Buscar fotos",
   "Buscando fotos…": "Buscando fotos…",
   "Preparando texto…": "Preparando texto…",
   "Gerando roteiro...": "Generando guion…",

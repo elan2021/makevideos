@@ -19,6 +19,7 @@ if ROOT not in sys.path:
 from server import AppHandler
 import credits
 import hosted_admin
+from public_copy import clean_payload
 import admin_access
 import login_otp
 import video_invites as invites
@@ -388,7 +389,7 @@ class handler(AppHandler):
             self.apply_credit_result(status, payload if isinstance(payload, dict) else {})
         except (OSError, RuntimeError, ValueError):
             status, payload = 503, {"error": "Não foi possível registrar a geração. Tente novamente."}
-        super()._send_json(status, payload)
+        super()._send_json(status, clean_payload(payload, urlsplit(getattr(self, "path", "")).path))
 
     @staticmethod
     def session_header(value, max_age):
@@ -550,6 +551,14 @@ class handler(AppHandler):
                     except (OSError, RuntimeError, ValueError):
                         self._send_json(503, {"error": "Não foi possível registrar a geração. Tente novamente."})
                         return
+                if self.command != "HEAD" and "application/json" in response.headers.get("Content-Type", "") and not response.headers.get("Content-Encoding"):
+                    try:
+                        original = json.loads(body)
+                        cleaned = clean_payload(original, urlsplit(self.path).path)
+                        if cleaned != original:
+                            body = json.dumps(cleaned, ensure_ascii=False).encode("utf-8")
+                    except (ValueError, UnicodeError):
+                        pass
                 self.send_response(response.code)
                 for name in ("Content-Type", "Content-Encoding", "Vary", "Content-Disposition", "Content-Range",
                              "Accept-Ranges", "ETag", "Last-Modified", "Location"):

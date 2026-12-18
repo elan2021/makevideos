@@ -212,7 +212,7 @@ function renderVoices() {
   const query = normalize(voiceSearch.value);
   const matches = voices.filter((voice) => normalize(voice.name || voice.id).includes(query));
   voiceDialogStatus.hidden = matches.length > 0;
-  voiceDialogStatus.textContent = voices.length ? "Nenhum locutor encontrado com esse nome." : "Nenhuma voz cadastrada no Voz Studio.";
+  voiceDialogStatus.textContent = voices.length ? "Nenhum locutor encontrado com esse nome." : "Nenhuma voz cadastrada.";
   renderMediaChoices(voiceDialogList, matches, {
     selectedId: voiceSelection?.id,
     action: "Usar voz",
@@ -240,7 +240,7 @@ async function showVoices() {
     renderVoices();
     voiceSearch.disabled = !voices.length;
   } catch {
-    voiceDialogStatus.textContent = "Não foi possível carregar as vozes. Confira se o Voz Studio está aberto e tente novamente.";
+    voiceDialogStatus.textContent = "Não foi possível carregar as vozes. Tente novamente.";
   }
 }
 
@@ -369,7 +369,7 @@ function renderProductCards() {
           ${product.imageData ? "Trocar foto" : "Enviar foto"}
           <input type="file" data-image-input aria-label="Enviar foto do produto ${index + 1}" accept="image/png,image/jpeg,image/webp" />
         </label>
-        <button type="button" class="inline-btn search-product-image"${product.searchingImages ? " disabled" : ""}>${product.searchingImages ? "Buscando fotos…" : "Buscar no Bing Imagens"}</button>
+        <button type="button" class="inline-btn search-product-image"${product.searchingImages ? " disabled" : ""}>${product.searchingImages ? "Buscando fotos…" : "Buscar fotos"}</button>
       </div>
       ${product.imageResults?.length ? `<div class="product-image-results">${product.imageResults.map((item, resultIndex) => `<button type="button" class="select-product-image" data-result-index="${resultIndex}"><img src="${escapeHtml(item.imageData)}" alt="${escapeHtml(item.title || `Foto com fundo branco ${resultIndex + 1}`)}" /></button>`).join("")}</div>` : ""}
     </article>
@@ -615,7 +615,7 @@ async function generateReelForgeVideo() {
 
   const voice = voiceSelection.id;
   const music = selectedMusic();
-  setVideoLoading(true, mode === "ai" ? "Preparando roteiro..." : "Gerando narração no Qwen3...");
+  setVideoLoading(true, mode === "ai" ? "Preparando roteiro..." : "Gerando narração…");
   try {
     await generationCredits.check();
     const narrationTextValue = mode === "ai" ? await getSpokenScript() : pastedText;
@@ -629,14 +629,14 @@ async function generateReelForgeVideo() {
     }
     if (music instanceof File) payload.musicData = await dataUrlFromFile(music);
     else if (music) payload.soundtrackId = music.id;
-    setVideoLoading(true, "Enviando narração e produtos para o ReelForge...");
+    setVideoLoading(true, "Preparando narração e produtos…");
     const job = await submitVideo(payload, message => setVideoLoading(true, message));
     let status;
     do {
       await new Promise((resolve) => setTimeout(resolve, 1500));
       status = await readJson(`/api/video/status/${encodeURIComponent(job.jobId)}`);
-      setVideoLoading(true, status.message || "Renderizando no ReelForge...");
-      if (status.status === "error") throw new Error(status.message || "O ReelForge não conseguiu gerar o vídeo.");
+      setVideoLoading(true, status.message || "Renderizando o vídeo…");
+      if (status.status === "error") throw new Error(status.message || "Não foi possível gerar o vídeo.");
     } while (status.status !== "done");
     videoDownload.href = status.downloadUrl;
     videoOutput.hidden = false;
@@ -775,7 +775,7 @@ audioForm.addEventListener("submit", async (event) => {
   }
 
   if (!voiceSelection) {
-    showFeedback("error", "Escolha uma voz do Qwen3 TTS.");
+    showFeedback("error", "Escolha uma voz.");
     openVoices.focus();
     return;
   }
