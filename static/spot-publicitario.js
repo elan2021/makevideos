@@ -297,7 +297,7 @@ makeSpotAudio.addEventListener("click", async () => {
   makeSpotAudio.textContent = (typeof t === "function" ? t("Preparando áudio…") : "Preparando áudio…");
   spotAudioFeedback.hidden = true;
   try {
-    await generationCredits.check();
+    await generationCredits.check("spot");
     const background = music ? await decodeSelectedMusic(music) : null;
     const voiceText = applyAiPronunciation(text, pronunciations);
     const narration = await generateVoiceWav(voice.id, voiceText, (message) => {

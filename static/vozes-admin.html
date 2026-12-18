@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="video-studio-page">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gerenciar vozes | Make Videos</title>
+  <link rel="stylesheet" href="/styles.css?v=make-videos" />
+  <link rel="stylesheet" href="/studio-workspace.css?v=3" />
+  <link rel="stylesheet" href="/vozes-admin.css" />
+</head>
+<body class="studio-body video-studio">
+  <header class="workspace-top">
+    <div class="workspace-top-inner">
+      <a href="/admin/temas" class="workspace-brand"><img src="/make-videos-logo.png" alt="Make Videos" /></a>
+      <nav class="workspace-account" aria-label="Administração">
+        <a class="workspace-link" href="/admin/clientes">Clientes</a>
+        <a class="workspace-link" href="/admin/temas">Voltar aos temas</a>
+        <button type="button" data-admin-logout>Sair</button>
+      </nav>
+    </div>
+  </header>
+  <main class="workspace">
+    <header class="workspace-intro">
+      <div>
+        <h1>Gerenciar vozes</h1>
+        <p>Ouça, renomeie, organize por categoria e controle as vozes disponíveis no Studio e no Gerador de Spots.</p>
+      </div>
+    </header>
+    <section class="editor-section" aria-labelledby="voicesHeading">
+      <header class="section-heading">
+        <h2 id="voicesHeading">Vozes do Qwen3 TTS</h2>
+        <button type="button" id="refreshVoiceCatalog" class="inline-btn">Atualizar lista</button>
+      </header>
+      <p id="voiceAdminMessage" role="status" class="feedback" hidden></p>
+      <ul id="adminVoiceList" class="media-picker-list" aria-label="Vozes cadastradas"></ul>
+    </section>
+  </main>
+  <script src="/vozes-admin.js?v=cloud1"></script>
+  <script src="/account-access.js?v=2"></script>
+</body>
+</html>

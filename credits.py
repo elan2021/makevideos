@@ -54,22 +54,50 @@ def expire(account):
          [account, int(time.time()) - RESERVATION_SECONDS])
 
 
+@cache
+def ensure_client_plan():
+    if not any(row[1] == "credit_plan" for row in rows("PRAGMA table_info(cadastros)", [])):
+        try:
+            execute_turso("ALTER TABLE cadastros ADD COLUMN credit_plan INTEGER NOT NULL DEFAULT 0")
+        except RuntimeError:
+            if not any(row[1] == "credit_plan" for row in rows("PRAGMA table_info(cadastros)", [])):
+                raise
+
+
+def has_client_plan(account):
+    ensure_client_plan()
+    return bool(rows("SELECT 1 FROM cadastros WHERE id=? AND credit_plan=1", [account]))
+
+
+def balances(account):
+    if not has_client_plan(account):
+        return None
+    expire(account)
+    found = rows("""SELECT kind, SUM(amount) FROM generation_credits
+                    WHERE account_id=? AND state IN ('reserved','charged')
+                    GROUP BY kind""", [account])
+    changes = {kind: int(amount) for kind, amount in found}
+    return {kind: 12 + changes.get(kind, 0) for kind in ("video", "spot")}
+
+
 def balance(account):
     expire(account)
     return int(rows("""SELECT COALESCE(SUM(amount), 0) FROM generation_credits
                        WHERE account_id = ? AND state IN ('reserved', 'charged')""", [account])[0][0])
 
 
-def reserve(account, kind, request_id):
+def reserve(account, kind, request_id, separate=False):
     expire(account)
     made = rows("""
         INSERT INTO generation_credits (request_id, account_id, kind, amount, state, created_at)
         SELECT ?, ?, ?, -1, 'reserved', ?
         WHERE EXISTS (SELECT 1 FROM cadastros WHERE id = ?)
-          AND (SELECT COALESCE(SUM(amount), 0) FROM generation_credits
-               WHERE account_id = ? AND state IN ('reserved', 'charged')) >= 1
+          AND CASE WHEN ? THEN 12 + (SELECT COALESCE(SUM(amount), 0) FROM generation_credits
+                                      WHERE account_id = ? AND kind = ? AND state IN ('reserved', 'charged'))
+                    ELSE (SELECT COALESCE(SUM(amount), 0) FROM generation_credits
+                          WHERE account_id = ? AND state IN ('reserved', 'charged')) END >= 1
         ON CONFLICT(request_id) DO NOTHING RETURNING request_id
-    """, [request_id, account, kind, int(time.time()), account, account])
+    """, [request_id, account, kind, int(time.time()), account, separate, account, kind, account])
     if made:
         return "new", None
     existing = rows("""SELECT state, job_id FROM generation_credits
@@ -77,17 +105,19 @@ def reserve(account, kind, request_id):
     return tuple(existing[0]) if existing else ("unavailable", None)
 
 
-def complete_spot(account, request_id):
+def complete_spot(account, request_id, separate=False):
     """Charge one completed spot, with the same result on a retry."""
     expire(account)
     made = rows("""
         INSERT INTO generation_credits (request_id, account_id, kind, amount, state, created_at)
         SELECT ?, ?, 'spot', -1, 'charged', ?
         WHERE EXISTS (SELECT 1 FROM cadastros WHERE id = ?)
-          AND (SELECT COALESCE(SUM(amount), 0) FROM generation_credits
-               WHERE account_id = ? AND state IN ('reserved', 'charged')) >= 1
+          AND CASE WHEN ? THEN 12 + (SELECT COALESCE(SUM(amount), 0) FROM generation_credits
+                                      WHERE account_id = ? AND kind = ? AND state IN ('reserved', 'charged'))
+                    ELSE (SELECT COALESCE(SUM(amount), 0) FROM generation_credits
+                          WHERE account_id = ? AND state IN ('reserved', 'charged')) END >= 1
         ON CONFLICT(request_id) DO NOTHING RETURNING request_id
-    """, [request_id, account, int(time.time()), account, account])
+    """, [request_id, account, int(time.time()), account, separate, account, "spot", account])
     return bool(made or rows("""
         SELECT 1 FROM generation_credits WHERE request_id = ? AND account_id = ?
           AND kind = 'spot' AND state = 'charged' AND job_id IS NULL
@@ -123,3 +153,13 @@ def grant(account, actor, amount, request_id):
                              [request_id, account, actor, amount]):
         raise ValueError("Não foi possível registrar a concessão de créditos.")
     return balance(account)
+
+
+def grant_separate(account, actor, kind, amount, request_id):
+    key = "topup:" + request_id
+    rows("""INSERT INTO generation_credits (request_id,account_id,kind,amount,state,actor_id,created_at)
+            VALUES (?,?,?,?,'charged',?,?) ON CONFLICT(request_id) DO NOTHING""",
+         [key, account, kind, amount, actor, int(time.time())])
+    if not rows("""SELECT 1 FROM generation_credits WHERE request_id=? AND account_id=? AND kind=?
+                   AND amount=? AND actor_id=?""", [key, account, kind, amount, actor]):
+        raise ValueError("Crédito já processado com outros dados.")

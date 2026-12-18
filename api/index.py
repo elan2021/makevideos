@@ -18,6 +18,8 @@ if ROOT not in sys.path:
 
 from server import AppHandler
 import credits
+import hosted_admin
+import admin_access
 import login_otp
 import video_invites as invites
 from preview_delivery import signed_preview_path
@@ -77,6 +79,10 @@ class handler(AppHandler):
         self.credit_status = self.credit_reservation = None
         self.invite_voice = self.invite_job = self.invite_cookie = None
         self.invite_account = self.invite_status_job = None
+        self.admin_session = admin_access.authenticated(self.headers, admin_access.credentials(), True)
+        handled = hosted_admin.dispatch(self, route)
+        if handled is not None:
+            return handled
         if self.command in ("GET", "HEAD") and route == "/storefront-geo.js":
             market = storefront_market(self.headers.get("X-Vercel-IP-Country", "").upper())
             body = ("window.makeVideosMarket = " + json.dumps(market) + ";").encode()
@@ -133,11 +139,12 @@ class handler(AppHandler):
         if self.command == "GET" and route == "/logout":
             self.send_response(HTTPStatus.SEE_OTHER)
             self.send_header("Set-Cookie", self.session_header("", 0))
+            self.send_header("Set-Cookie", admin_access.cookie_header("", True, 0))
             self.send_header("Location", "/login?sair=1")
             self.send_header("Content-Length", "0")
             self.end_headers()
             return False
-        identity = self.session_identity(password)
+        identity = "admin" if self.admin_session else self.session_identity(password)
         if not identity:
             if self.command in {"GET", "HEAD"} and not route.startswith(("/api/", "/spots/")):
                 self.send_response(HTTPStatus.SEE_OTHER)
@@ -149,7 +156,7 @@ class handler(AppHandler):
             return False
         if self.command == "GET" and route == "/api/auth/session":
             try:
-                user = HOSTED_USER if identity == "preview" else login_otp.account_for_session(int(identity))
+                user = HOSTED_USER if identity in ("preview", "admin") else login_otp.account_for_session(int(identity))
             except (OSError, RuntimeError):
                 self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Não foi possível consultar a conta."})
                 return False
@@ -235,18 +242,21 @@ class handler(AppHandler):
         self.credit_status = None
         active = credits.enabled()
         account = int(identity) if identity.isdecimal() else None
-        admin = account in (credits.administrators() | credits.invite_administrators())
+        admin = getattr(self, "admin_session", False) or account in (credits.administrators() | credits.invite_administrators())
         try:
+            separate = bool(account and route in {"/api/credits", "/api/video/generate", "/spots/spot", "/spots/complete"} and credits.has_client_plan(account))
+            active = active or separate
             if route == "/api/credits" and self.command == "GET":
-                self._send_json(200, {"enabled": active, "balance": credits.balance(account) if active and account else 0,
-                                      "admin": admin})
+                individual = credits.balances(account) if separate else None
+                self._send_json(200, {"enabled": active, "balance": sum(individual.values()) if individual else credits.balance(account) if active and account else 0,
+                                      "balances": individual, "admin": admin})
                 return False
             if route in {"/api/admin/credits", "/admin/creditos", "/creditos-admin.html"}:
                 if not admin:
                     self._send_json(403, {"error": "Acesso restrito ao administrador de créditos."})
                     return False
                 if route == "/api/admin/credits":
-                    self.manage_credits(account)
+                    self.manage_credits(account or 0)
                     return False
 
             if active and self.command == "POST" and route == "/spots/complete":
@@ -255,7 +265,7 @@ class handler(AppHandler):
                     self._send_json(403, {"error": "Entre com seu WhatsApp para usar créditos."})
                 elif not REQUEST_ID.fullmatch(key):
                     self._send_json(400, {"error": "Identificador de geração inválido."})
-                elif credits.complete_spot(account, key):
+                elif credits.complete_spot(account, key, separate=separate):
                     self._send_json(200, {"ok": True})
                 else:
                     self._send_json(402, {"error": "Você precisa de 1 crédito para gerar. Solicite créditos ao administrador."})
@@ -270,7 +280,7 @@ class handler(AppHandler):
                 if not REQUEST_ID.fullmatch(key):
                     self._send_json(400, {"error": "Identificador de geração inválido. Atualize a página e tente novamente."})
                     return False
-                state, job = credits.reserve(account, generation, key)
+                state, job = credits.reserve(account, generation, key, separate=separate)
                 if state != "new":
                     if job and state in {"reserved", "charged"}:
                         payload = {"job": job} if generation == "spot" else {
@@ -283,7 +293,7 @@ class handler(AppHandler):
                     return False
                 self.credit_reservation = (key, generation)
 
-            if active and self.command in {"GET", "HEAD"}:
+            if self.command in {"GET", "HEAD"}:
                 status = GENERATION_STATUS.fullmatch(route)
                 download = GENERATION_DOWNLOAD.fullmatch(route)
                 if match := status or download:
@@ -303,6 +313,12 @@ class handler(AppHandler):
             self._send_json(503, {"error": "O saldo de créditos está temporariamente indisponível."})
             return False
         return True
+
+    def _handle_qwen_voices(self):
+        hosted_admin.send_voices(self)
+
+    def voice_available(self, voice):
+        return hosted_admin.voice_available(voice)
 
     def manage_credits(self, administrator):
         if self.command != "POST":
@@ -330,11 +346,18 @@ class handler(AppHandler):
             if type(amount) is not int or not 1 <= amount <= 10000 or not isinstance(key, str) or not REQUEST_ID.fullmatch(key):
                 self._send_json(400, {"error": "Informe uma quantidade inteira de 1 a 10.000 créditos."})
                 return
-            balance = credits.grant(account, administrator, amount, key)
-        else:
-            balance = credits.balance(account)
+            if credits.has_client_plan(account):
+                kind = data.get("kind")
+                if kind not in ("video", "spot"):
+                    self._send_json(400, {"error": "Escolha o tipo de crédito."})
+                    return
+                credits.grant_separate(account, administrator, kind, amount, key)
+            else:
+                credits.grant(account, administrator, amount, key)
+        individual = credits.balances(account)
+        balance = sum(individual.values()) if individual else credits.balance(account)
         user = login_otp.account_for_session(account)
-        self._send_json(200, {"establishment": user["establishmentName"], "balance": balance})
+        self._send_json(200, {"establishment": user["establishmentName"], "balance": balance, "balances": individual})
 
     def apply_credit_result(self, status, payload):
         if reservation := getattr(self, "credit_reservation", None):

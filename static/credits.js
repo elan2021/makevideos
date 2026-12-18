@@ -22,16 +22,16 @@ const generationCredits = {
     const data = await response.json();
     for (const output of document.querySelectorAll("[data-credit-balance]")) {
       output.hidden = !data.enabled;
-      output.textContent = data.balance === 1 ? "1 crédito" : `${data.balance} créditos`;
+      output.textContent = data.balances ? data.balances.video + " vídeos · " + data.balances.spot + " áudios" : data.balance === 1 ? "1 crédito" : `${data.balance} créditos`;
     }
     for (const item of document.querySelectorAll("[data-credit-cost]")) item.hidden = !data.enabled;
     for (const item of document.querySelectorAll("[data-credit-admin]")) item.hidden = !data.admin;
     return data;
   },
 
-  async check() {
+  async check(kind = "video") {
     const data = await this.refresh();
-    if (data.enabled && data.balance < 1) {
+    if (data.enabled && (data.balances?.[kind] ?? data.balance) < 1) {
       throw new Error("Saldo insuficiente. Solicite créditos ao administrador.");
     }
   },

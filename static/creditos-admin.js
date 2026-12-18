@@ -30,6 +30,7 @@ creditForm.addEventListener("submit", async (event) => {
   if (event.submitter?.value === "invite") payload.invite = true;
   if (grant) {
     payload.amount = creditQuantity.valueAsNumber;
+    if (!document.getElementById("creditKindLabel").hidden) payload.kind = document.getElementById("creditKind").value;
     const signature = JSON.stringify(payload);
     if (pendingGrant?.signature !== signature) {
       pendingGrant = { signature, id: generationCredits.requestId() };
@@ -53,6 +54,8 @@ creditForm.addEventListener("submit", async (event) => {
       return;
     }
     creditAccount.textContent = `${data.establishment} · Saldo de ${data.balance} ${data.balance === 1 ? "crédito" : "créditos"}`;
+    if (data.balances) creditAccount.textContent = data.establishment + " · " + data.balances.video + " vídeos / " + data.balances.spot + " áudios";
+    document.getElementById("creditKindLabel").hidden = !data.balances;
     creditPanel.hidden = false;
     if (grant) {
       pendingGrant = null;

@@ -2063,6 +2063,15 @@ class AppHandler(SimpleHTTPRequestHandler):
             return
 
         try:
+            check = getattr(self, "voice_available", None)
+            if check and not check(voice):
+                self._send_json(403, {"error": "Esta voz está indisponível."})
+                return
+        except (OSError, RuntimeError, ValueError):
+            self._send_json(503, {"error": "Catálogo temporariamente indisponível."})
+            return
+
+        try:
             status, body, _ = self._qwen_request(
                 "/api/encarteiro/speak",
                 method="POST",

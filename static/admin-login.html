@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login administrativo | Make Videos</title>
+  <link rel="stylesheet" href="/styles.css?v=make-videos" />
+  <script src="/account-access.js" defer></script>
+</head>
+<body>
+  <main class="split-layout">
+    <section class="brand-panel" aria-label="Make Videos">
+      <div class="brand-content"><img src="/make-videos-logo.png" alt="Make Videos" class="brand-logo" /></div>
+    </section>
+    <section class="form-panel" aria-labelledby="accessTitle">
+      <div class="form-card">
+        <header class="form-header"><h1 id="accessTitle">Entrar na administração</h1></header>
+        <form id="accountAccess" method="post" action="/api/admin/login" data-destination="/admin/temas">
+          <div class="field-group">
+            <label for="adminEmail">E-mail</label>
+            <input id="adminEmail" name="email" type="email" autocomplete="username" maxlength="254" required />
+          </div>
+          <div class="field-group">
+            <label for="adminPassword">Senha</label>
+            <input id="adminPassword" name="password" type="password" autocomplete="current-password" maxlength="256" required />
+          </div>
+          <p id="accountFeedback" class="feedback error" role="status" hidden></p>
+          <button type="submit" class="submit-btn">Entrar</button>
+        </form>
+        <footer class="form-footer"><a href="/login">Entrar como cliente</a></footer>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
