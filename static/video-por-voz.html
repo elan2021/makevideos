@@ -6,7 +6,7 @@
 <script src="/storefront-locale.js?v=brand1"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vídeo por voz</title>
-<link rel="stylesheet" href="/video-por-voz.css?v=locale1">
+<link rel="stylesheet" href="/video-por-voz.css?v=tutorial1">
 <script defer src="/credits.js?v=invite1"></script>
 <script defer src="/spot-audio.js?v=brand1"></script>
 <script defer src="/product-list.js?v=locale1"></script>
@@ -118,6 +118,36 @@
 <button type="button" id="reload-themes" hidden>Tentar carregar novamente</button>
 <div id="theme-list" aria-label="Temas disponíveis"></div>
 </dialog>
+<dialog id="video-guide-dialog" class="video-guide-dialog" aria-labelledby="video-guide-title" data-video-only>
+  <header class="video-guide-header">
+    <h2 id="video-guide-title">Como criar seu vídeo</h2>
+    <button type="button" id="video-guide-close" class="video-guide-close">Fechar <span aria-hidden="true">×</span></button>
+  </header>
+  <video id="video-guide-player" controls playsinline preload="metadata" aria-label="Vídeo explicativo"></video>
+  <p id="video-guide-error" role="status" hidden>Não foi possível carregar o vídeo. Você pode fechar e continuar.</p>
+</dialog>
 </main>
+<script>
+(() => {
+  const dialog = document.getElementById('video-guide-dialog');
+  if (location.pathname.replace(/\/$/, '') === '/spot-por-voz') return;
+  const player = document.getElementById('video-guide-player');
+  const close = document.getElementById('video-guide-close');
+  const title = document.getElementById('video-guide-title');
+  const error = document.getElementById('video-guide-error');
+  if (typeof isSpanish !== 'undefined' && isSpanish) {
+    title.textContent = 'Cómo crear tu vídeo';
+    close.textContent = 'Cerrar ×';
+    player.setAttribute('aria-label','Vídeo explicativo');
+    error.textContent = 'No se pudo cargar el vídeo. Puedes cerrar y continuar.';
+  }
+  close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => player.pause());
+  player.addEventListener('error', () => { error.hidden = false; });
+  player.src = '/tutorial-video.mp4?v=1';
+  dialog.showModal();
+  player.play().catch(() => { /* The visible playback controls work if autoplay is blocked. */ });
+})();
+</script>
 </body>
 </html>

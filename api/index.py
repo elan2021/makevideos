@@ -81,6 +81,18 @@ class handler(AppHandler):
         self.invite_voice = self.invite_job = self.invite_cookie = None
         self.invite_account = self.invite_status_job = None
         self.admin_session = admin_access.authenticated(self.headers, admin_access.credentials(), True)
+        if self.command in {"GET", "HEAD"} and route == "/tutorial-video.mp4":
+            config = login_otp.delivery_config()
+            if not config:
+                self._send_json(503, {"error": "Vídeo explicativo indisponível."})
+                return False
+            url, _ = config
+            self.send_response(302)
+            self.send_header("Location", f"{url.scheme}://{url.netloc}{url.path.rstrip('/')}/tutorial/video-por-voz.mp4")
+            self.send_header("Cache-Control", "public, max-age=300")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return False
         handled = hosted_admin.dispatch(self, route)
         if handled is not None:
             return handled

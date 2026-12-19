@@ -138,3 +138,14 @@ html:not([data-studio-mode="spot"]) [data-spot-only]{display:none!important}
 #spot-export-status{color:var(--muted);font-size:.85rem}
 
 @media(max-width:34rem){ .conversation-header:has(#makevideos-language){flex-wrap:wrap} #makevideos-language{min-width:0} }
+
+/* Introductory video on the video-creation pages. */
+.video-guide-dialog{width:min(calc(100% - 1.5rem),58rem);max-height:calc(100dvh - 1.5rem);padding:clamp(.75rem,2vw,1.25rem);border-radius:1rem;background:#fffefa;overflow:auto;box-shadow:0 20px 85px #14202740}
+.video-guide-dialog::backdrop{background:rgba(18,30,37,.78)}
+.video-guide-header{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.75rem}
+.video-guide-header h2{font-size:clamp(1.05rem,3vw,1.4rem);line-height:1.2;color:var(--ink)}
+.video-guide-close{flex-shrink:0;display:inline-flex;align-items:center;gap:.5rem;border:1px solid var(--line);background:#f2f5f1;color:var(--ink);font-weight:700;padding:.5rem .7rem;border-radius:.6rem}
+.video-guide-close span{font-size:1.4rem;line-height:1}
+.video-guide-dialog video{display:block;width:100%;max-height:calc(100dvh - 6rem);aspect-ratio:16/9;object-fit:contain;margin:0;background:#101713;border-radius:.75rem}
+#video-guide-error{margin:.6rem 0 0;font-size:.85rem;color:var(--muted)}
+@media(max-width:34rem){.video-guide-dialog{width:calc(100% - 1rem);padding:.65rem;max-height:calc(100dvh - 1rem)}.video-guide-header{gap:.5rem;margin-bottom:.55rem}.video-guide-close{padding:.45rem .6rem;font-size:.88rem}.video-guide-dialog video{border-radius:.5rem}}
