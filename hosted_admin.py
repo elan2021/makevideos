@@ -9,14 +9,16 @@ import admin_access
 import credits
 from public_copy import voice_name
 import login_otp
+import lead_admin
 from server import ensure_schema, execute_turso
 
 PAGES = {
     "/admin": "/admin/temas", "/admin/clientes": "/clientes-admin.html",
     "/admin/vozes": "/vozes-admin.html",
+    "/admin/leads": "/leads-admin.html",
 }
 ADMIN_FILES = {"/temas-admin.html", "/ajustes-admin.html", "/creditos-admin.html",
-               "/clientes-admin.html", "/vozes-admin.html", "/clonar.html", "/clonar", "/index.html"}
+               "/clientes-admin.html", "/vozes-admin.html", "/leads-admin.html", "/clonar.html", "/clonar", "/index.html"}
 VOICE_ROUTE = re.compile(r"/api/admin/vozes/([a-f0-9]{32})(/preview)?")
 MEDIA_WRITE = re.compile(r"/api/(?:themes|theme-categories|flyer-themes|soundtracks|voices)(?:/.*)?")
 
@@ -51,6 +53,9 @@ def dispatch(h, route):
             h._send_json(403, {"error": "Entre como administrador para continuar."})
         return False
     h.admin_session = True
+    lead_result = lead_admin.dispatch(h, route)
+    if lead_result is not None:
+        return lead_result
     if reading and route in PAGES:
         h.path = PAGES[route]
         return True

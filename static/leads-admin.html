@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17212e"><title>Conversas e leads | Make Videos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/leads-admin.css?v=1">
+</head>
+<body>
+<header class="topbar"><a href="/admin/temas" class="brand" aria-label="Voltar ao admin"><img src="/make-videos-logo.png" alt="Make Videos"></a><div class="heading"><h1>Conversas e leads</h1><span>Administração</span></div><div class="header-actions"><button type="button" id="exampleSettings" class="secondary">Vídeo de exemplo</button><a class="back-admin" href="/admin/temas">Voltar ao admin</a></div></header>
+<main class="inbox" id="inbox">
+  <aside class="sidebar" aria-label="Lista de leads">
+    <div class="sidebar-head"><div class="list-title"><h2>Leads</h2><span id="count">—</span></div><div class="connection" id="connection" role="status"><span></span>Conectando…</div>
+      <label class="search-wrap"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Buscar nome ou número" aria-label="Buscar leads"></label>
+      <div class="filters" aria-label="Filtro de conversas"><button type="button" class="filter selected" data-filter="all">Todos</button><button type="button" class="filter" data-filter="started">Em conversa</button><button type="button" id="reload" class="refresh" title="Atualizar lista" aria-label="Atualizar lista">↻</button></div>
+    </div>
+    <p id="listStatus" class="list-status" role="status">Carregando leads…</p>
+    <div id="leadList" class="lead-list"></div>
+  </aside>
+  <section class="conversation" aria-label="Conversa">
+    <div id="welcome" class="welcome"><div class="welcome-icon" aria-hidden="true">✉</div><h2>Escolha um lead</h2><p>Abra uma conversa para enviar mensagens, oferecer um vídeo de brinde e compartilhar seu exemplo.</p></div>
+    <div id="chat" class="chat" hidden>
+      <header class="chat-head"><button class="mobile-back" id="mobileBack" type="button" aria-label="Voltar à lista">‹</button><span class="avatar chat-avatar" id="chatAvatar"></span><div class="chat-person"><h2 id="chatName"></h2><p id="chatPhone"></p></div><a id="profile" target="_blank" rel="noopener noreferrer" class="profile-link">Ver Instagram ↗</a></header>
+      <div class="chat-actions"><button type="button" id="gift" class="gift-btn"><span aria-hidden="true">＋</span> Gerar link</button><button type="button" id="sendExample" class="video-btn"><span aria-hidden="true">▶</span> Enviar vídeo</button><span id="exampleName" class="example-label"></span></div>
+      <div id="messages" class="messages" role="log" aria-live="polite"></div>
+      <footer class="composer"><p id="feedback" role="status" class="feedback"></p><form id="messageForm"><textarea id="messageText" rows="2" maxlength="4000" placeholder="Digite sua mensagem…" aria-label="Mensagem"></textarea><button id="send" type="submit" class="send-btn">Enviar <span aria-hidden="true">➤</span></button></form></footer>
+    </div>
+  </section>
+</main>
+<dialog id="exampleDialog"><form id="exampleForm"><div class="dialog-head"><h2>Vídeo de exemplo</h2><button type="button" id="closeExample" aria-label="Fechar">×</button></div><p>Cadastre um MP4 que poderá ser enviado diretamente aos leads.</p><div id="currentExample" class="current-example">Nenhum vídeo cadastrado.</div><label class="upload-box" for="exampleFile">Selecionar vídeo MP4<input id="exampleFile" type="file" accept="video/mp4,.mp4" required><small>Até 64 MB</small></label><button type="submit" class="save-example">Salvar exemplo</button><p id="uploadStatus" role="status"></p></form></dialog>
+<script src="/leads-admin.js?v=1"></script>
+</body></html>
